@@ -6,19 +6,74 @@ import User from "./models/User.js";
 import bcrypt from "bcryptjs";
 import communityRoutes from "./routes/communityRoutes.js";
 import postRoutes from "./routes/postRoutes.js";
-
+import chatRoutes from "./routes/chatRoutes.js";
+import path from "path";
+import { fileURLToPath } from "url";
 import Auth from "./helpers/Auth.js";
+import Upload from "./helpers/upload.js";
+import Post from "./models/Post.js";
 import Session from "./models/Session.js";
 import jwt from "jsonwebtoken";
+import http from "http";
+import { Server } from "socket.io";
 
-import {fileURLToPath} from "url";
-import path from "path";
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
 
 dotenv.config();
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const app = express();
+const httpServer = http.createServer(app);
+
+const io = new Server(httpServer, {
+    cors: {
+        origin: "*" //todo should be restricted to only
+    }               //todo our URLs after deployment
+});
+
+app.set("io", io); //send the io to routes
+
+io.use(async (socket, next) => {
+    try {
+        const token = socket.handshake.auth.token;
+
+        if (!token) {
+            return next(new Error("Authentication required"));
+        }
+
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+        const session = await Session.findById(decoded.sessionId);
+
+        if (!session ||
+            session.userId.toString() !== decoded.userId ||
+            session.expiresAt.getTime() <= Date.now()) {
+            return next(new Error("Invalid or expired session"));
+        }
+
+        socket.data.userId = decoded.userId;
+        socket.data.sessionId = decoded.sessionId;
+
+        next();
+
+    } catch (error) {
+        next(new Error("Authentication failed"));
+    }
+});
+
+io.on("connection", (socket) => {
+    const userId = socket.data.userId;
+
+    socket.join(`user:${userId}`);
+
+    console.log("User connected:", userId);
+
+    socket.on("disconnect", () => {
+        console.log("User disconnected:", userId);
+    });
+});
+
 app.use(cors());
 app.use(express.json());
 
@@ -27,6 +82,7 @@ app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.use("/api/communities", communityRoutes);
 app.use("/api/post", postRoutes);
+app.use("/api/chat", chatRoutes);
 
 app.use((err, _req, res, next) => {
     if (err && err.name === "MulterError") {
@@ -37,6 +93,17 @@ app.use((err, _req, res, next) => {
     }
     next(err);
 });
+
+function resolveMediaType(mimeType = "") {
+    if (mimeType.startsWith("image/")) return "image";
+    if (mimeType.startsWith("video/")) return "video";
+    if (mimeType.startsWith("audio/")) return "audio";
+    if (mimeType.startsWith("application/") || mimeType.startsWith("text/")) {
+        return "file";
+    }
+    return "other";
+}
+
 
 app.get("/", (req, res) => {
     res.send("Creddit Backend is running");
@@ -213,9 +280,53 @@ app.post("/api/auth/logout", Auth, async (req, res) => {
     }
 });
 
+
+
+app.post("/api/post/create", Auth, Upload.array("media", 20), async (req, res) => {
+    try {
+        const { title, content, community } = req.body;
+
+        if (!title || !title.trim()) {
+            return res.status(400).json({ message: "Title is required" });
+        }
+
+        const media = (req.files || []).map((file) => ({
+            url: `/uploads/${file.filename}`,
+            type: resolveMediaType(file.mimetype),
+            mimeType: file.mimetype
+        }));
+
+        const post = new Post({
+            title: title.trim(),
+            content: content ? content.trim() : "",
+            author: req.userId,
+            community: community || null,
+            media
+        });
+
+        await post.save();
+        await post.populate("author", "username");
+        if (post.community) {
+            await post.populate("community", "name");
+        }
+
+        return res.status(201).json({
+            message: "Post created successfully",
+            post,
+        });
+    } catch (err) {
+        if (err.name === "ValidationError" || err.name === "CastError") {
+            return res.status(400).json({ message: err.message });
+        }
+        return res
+            .status(500)
+            .json({ message: "Failed to create post", error: err.message });
+    }
+})
+
 await connectDB();
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-    console.log("Server running on port 5000");
+httpServer.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
 });
