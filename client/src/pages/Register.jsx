@@ -70,7 +70,6 @@ function Register() {
             window.alert(error.message);
         }
 
-        window.alert("Registered Successfully");
         resetForm();
     }
 
