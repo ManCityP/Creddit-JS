@@ -5,6 +5,7 @@ import connectDB from "./config/db.js";
 import User from "./models/User.js";
 import bcrypt from "bcryptjs";
 import communityRoutes from "./routes/communityRoutes.js";
+import postRoutes from "./routes/postRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -80,6 +81,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.use("/api/communities", communityRoutes);
+app.use("/api/post", postRoutes);
 app.use("/api/chat", chatRoutes);
 
 app.use((err, _req, res, next) => {
@@ -259,9 +261,6 @@ app.post("/api/auth/register", async (req, res) => {
     }
 });
 
-
-
-
 app.post("/api/auth/logout", Auth, async (req, res) => {
     try {
         await Session.findByIdAndDelete(req.sessionId);
@@ -324,7 +323,6 @@ app.post("/api/post/create", Auth, Upload.array("media", 20), async (req, res) =
             .json({ message: "Failed to create post", error: err.message });
     }
 })
-
 
 await connectDB();
 const PORT = process.env.PORT || 5000;
