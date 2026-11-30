@@ -3,6 +3,7 @@ import Login from './pages/Login.jsx'
 import Register from './pages/Register'
 import Home from './pages/Home'
 import CreatePost from './pages/CreatePost.jsx'
+import CommentsPage from './pages/CommentsPage.jsx'
 import Navbar from './components/Navbar.jsx'
 import CreateCommunity from './pages/CreateCommunity.jsx'
 import Community from './pages/Community.jsx'
@@ -18,6 +19,7 @@ function App() {
         <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/CreatePost" element={<CreatePost />} />
+            <Route path="/posts/:postId" element={<CommentsPage />} />
             <Route path="/login" element={<Login />} />
             <Route path="/register" element={<Register />} />
             <Route path="/create-community" element={<CreateCommunity />} />

@@ -145,8 +145,7 @@ function PostCard({ post }) {
 
     function goToPostDetail() {
         if (!post._id) return;
-        //TODO: Navigate to a page with post and all its comments
-        //navigate(`/posts/${post._id}`);
+        navigate(`/posts/${post._id}`);
     }
 
     function handleCardKeyDown(e) {
