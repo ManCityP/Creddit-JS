@@ -135,15 +135,8 @@ export const fetchLatestPosts = async (limit = 10, sort = "newest") => {
     return Array.isArray(data) ? data : data?.posts || [];
 };
 
-export const getPosts = async () => {
-    const response = await fetch(`${SERVER_URL}/api/posts`, {
-        headers: authHeaders()
-    });
-    return checkResponse(response);
-};
-
 export const getPostById = async (postId) => {
-    const response = await fetch(`${SERVER_URL}/api/posts/${postId}`, {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/get`, {
         headers: authHeaders()
     });
     return checkResponse(response);
@@ -177,14 +170,14 @@ export const summarizePost = async (postId) => {
 /* region Comments API */
 
 export const getComments = async (postId) => {
-    const response = await fetch(`${SERVER_URL}/api/posts/${postId}/comments`, {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/comments`, {
         headers: authHeaders()
     });
     return checkResponse(response);
 };
 
 export const createComment = async (postId, content, parentComment = null) => {
-    const response = await fetch(`${SERVER_URL}/api/posts/${postId}/comments`, {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/comments/create`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
