@@ -134,21 +134,34 @@ router.post("/:id/vote", Auth, async (req, res) => {
     }
 });
 
-// Get latest posts (defaults to 10)
+const SORT_OPTIONS = {
+    newest: { createdAt: -1 },
+    oldest: { createdAt: 1 },
+    highest: { score: -1, createdAt: -1 },
+    lowest: { score: 1, createdAt: 1 },
+};
+
+// Get posts sorted by newest, oldest, highest, or lowest (defaults to newest, limit 10)
 router.get("/latest", async (req, res) => {
     try {
         const parsedLimit = Number.parseInt(req.query.limit, 10);
         const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 10;
+        const sortKey = typeof req.query.sort === "string" ? req.query.sort.toLowerCase() : "newest";
+        const sortStage = Object.hasOwn(SORT_OPTIONS, sortKey)
+            ? SORT_OPTIONS[sortKey]
+            : SORT_OPTIONS.newest;
 
-        const docs = await Post.find({ deletedBy: null }).sort({ createdAt: -1 }).limit(limit).populate("author", "username").populate("community", "name");
+        const docs = await Post.find({ deletedBy: null })
+            .sort(sortStage)
+            .limit(limit)
+            .populate("author", "username")
+            .populate("community", "name");
 
         const userId = getOptionalUserId(req);
         let voteMap = new Map();
-
         if (userId && docs.length > 0) {
             const postIds = docs.map((p) => p._id);
-            const votes = await PostVote.find({user: userId, post: { $in: postIds }}).select("post value");
-
+            const votes = await PostVote.find({ user: userId, post: { $in: postIds } }).select("post value");
             voteMap = new Map(votes.map((v) => [String(v.post), v.value]));
         }
 

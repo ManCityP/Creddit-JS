@@ -118,8 +118,12 @@ export const createPost = async (formData) => {
     return checkResponse(response);
 };
 
-export const fetchLatestPosts = async (limit = 10) => {
-    const response = await fetch(`${SERVER_URL}/api/post/latest?limit=${limit}`, {
+export const fetchLatestPosts = async (limit = 10, sort = "newest") => {
+    const params = new URLSearchParams({
+        limit: String(limit),
+        sort,
+    });
+    const response = await fetch(`${SERVER_URL}/api/post/latest?${params.toString()}`, {
         headers: {
             ...authHeaders(),
         },
