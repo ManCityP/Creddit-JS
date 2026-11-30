@@ -139,6 +139,16 @@ export const votePost = async (postId, value) => {
     });
     return checkResponse(response);
 };
+//summarize post with AI
+export const summarizePost = async (postId) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/summarize`, {
+        method: "POST",
+        headers: {
+            ...authHeaders(),
+        },
+    });
+    return checkResponse(response);
+};
 
 /* endregion */
 
