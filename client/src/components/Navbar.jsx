@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { getStoredUser, logoutUser } from '../api/api';
+import { getStoredUser, logoutUser, SERVER_URL } from '../api/api';
 import { MessageCircle } from "lucide-react";
 
 function Navbar() {
@@ -16,6 +16,32 @@ function Navbar() {
         setUser(getStoredUser());
     }, [location.pathname]);
 
+    // updates Navbar based on what happens when user first open the webapp if it is expired
+    useEffect(() => {
+    function handleSessionExpired() {
+        setUser(null);
+    }
+
+    window.addEventListener("sessionExpired", handleSessionExpired);
+
+    return () => {
+        window.removeEventListener("sessionExpired", handleSessionExpired);
+    };
+    }, []);
+
+    useEffect(() => {
+    function handleUserUpdated() {
+        setUser(getStoredUser());
+    }
+
+
+    window.addEventListener("userUpdated", handleUserUpdated);
+
+    return () => {
+        window.removeEventListener("userUpdated", handleUserUpdated);
+    };
+    }, []);
+
     async function handleLogout() {
         try {
             await logoutUser();
@@ -26,6 +52,12 @@ function Navbar() {
             setShowMenu(false);
             navigate('/');
         }
+    }
+
+    
+    function handleProfile() {
+        setShowMenu(false);
+        navigate('/profile');
     }
 
     const initial = user?.username
@@ -63,7 +95,7 @@ function Navbar() {
                             >
                                 {user.avatar ? (
                                     <img
-                                        src={user.avatar}
+                                        src={user.avatar.startsWith("http")? user.avatar: `${SERVER_URL}${user.avatar}`}
                                         alt="User avatar"
                                         className="user-avatar"
                                     />
@@ -78,9 +110,15 @@ function Navbar() {
 
                             {showMenu && (
                                 <div className="user-dropdown">
+
+                                    <button onClick={() => { setShowMenu(false); navigate('/profile');}}>
+                                        Profile
+                                    </button>
+
                                     <button onClick={handleLogout}>
                                         Log out
                                     </button>
+
                                 </div>
                             )}
                         </div>

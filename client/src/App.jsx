@@ -8,9 +8,32 @@ import CreateCommunity from './pages/CreateCommunity.jsx'
 import Community from './pages/Community.jsx'
 import Chat from "./pages/Chat.jsx";
 import { Routes, Route } from 'react-router-dom'
+import Profile from './pages/Profile.jsx';
+
+import { useEffect } from 'react';
+import { getToken, getCurrentUser } from './api/api';
 
 function App() {
 
+  // to check if the session stored locally is still valid or expired from back-end
+  useEffect(() => {
+    async function checkSession() {
+        if (!getToken()) return;
+
+        try {
+            await getCurrentUser();
+        } catch (error) {
+            if (error.status === 401) {
+                localStorage.removeItem("token");
+                localStorage.removeItem("user");
+
+                window.dispatchEvent(new Event("sessionExpired"));
+            }
+        }
+    }
+
+    checkSession();
+}, []);
   return (
     <>
         <Navbar />
@@ -23,6 +46,7 @@ function App() {
             <Route path="/create-community" element={<CreateCommunity />} />
             <Route path="/r/:name" element={<Community />} />
             <Route path="/chat" element={<Chat />} />
+            <Route path="/profile" element={<Profile />} />
         </Routes>
     </>
   )

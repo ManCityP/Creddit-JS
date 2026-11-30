@@ -86,6 +86,48 @@ export const loginUser = async (email, password) => {
     return data;
 };
 
+// Get the currently authenticated user to check for when firstly openning the webapp
+export const getCurrentUser = async () => {
+    const token = getToken();
+
+    if (!token) {
+        return null;
+    }
+
+    const response = await fetch(`${SERVER_URL}/api/auth/me`, {
+        method: "GET",
+        headers: {
+            Authorization: `Bearer ${token}`
+        }
+    });
+
+    const data = await checkResponse(response);
+
+    // Update stored user information with the latest database data.
+    localStorage.setItem("user", JSON.stringify(data.user));
+
+    return data.user;
+};
+
+
+
+// Update the currently authenticated user's profile
+export const updateCurrentUser = async (formData) => {
+    const response = await fetch(`${SERVER_URL}/api/auth/me`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: formData
+    });
+
+    const data = await checkResponse(response);
+
+    // Keep the locally stored user information updated.
+    localStorage.setItem("user", JSON.stringify(data.user));
+
+    return data.user;
+};
+
+
 
 // Register API
 export const registerUser = async (username, email, password) => {
