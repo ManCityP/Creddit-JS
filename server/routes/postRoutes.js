@@ -1,9 +1,11 @@
 import express from "express";
-import Upload from "../helpers/upload.js";
+import Upload from "../helpers/Upload.js";
 import Post from "../models/Post.js";
 import PostVote from "../models/PostVote.js";
 import Auth from "../helpers/Auth.js";
 import jwt from "jsonwebtoken";
+import Comment from "../models/Comment.js";
+import connectDB from "../config/db.js";
 
 const router = express.Router();
 
@@ -28,6 +30,52 @@ function getOptionalUserId(req) {
     } catch {
         return null;
     }
+}
+
+function buildCommentTree(comments) {
+    const nodeMap = new Map();
+    const roots = [];
+
+    for (const c of comments) {
+        const isDeleted = Boolean(c.deletedBy);
+        nodeMap.set(c._id.toString(), {
+            _id: c._id,
+            post: c.post,
+            parentComment: c.parentComment,
+            author: isDeleted ? null : c.author,
+            content: isDeleted ? "[deleted]" : c.content,
+            score: c.score,
+            editedAt: c.editedAt,
+            isDeleted,
+            createdAt: c.createdAt,
+            updatedAt: c.updatedAt,
+            replies: []
+        });
+    }
+
+    for (const node of nodeMap.values()) {
+        if (node.parentComment) {
+            const parent = nodeMap.get(node.parentComment.toString());
+            if (parent) {
+                parent.replies.push(node);
+            } else {
+                roots.push(node);
+            }
+        } else {
+            roots.push(node);
+        }
+    }
+
+    function pruneDeletedLeaves(list) {
+        return list
+            .map((node) => ({
+                ...node,
+                replies: pruneDeletedLeaves(node.replies)
+            }))
+            .filter((node) => !node.isDeleted || node.replies.length > 0);
+    }
+
+    return pruneDeletedLeaves(roots);
 }
 
 // Create a Post
@@ -134,21 +182,149 @@ router.post("/:id/vote", Auth, async (req, res) => {
     }
 });
 
-// Get latest posts (defaults to 10)
+router.get("/:id/get", async (req, res) => {
+    try {
+        const doc = await Post.findOne({ _id: req.params.id, deletedBy: null })
+            .populate("author", "username")
+            .populate("community", "name");
+
+        if (!doc) {
+            return res.status(404).json({ message: "Post not found" });
+        }
+
+        const post = doc.toObject();
+        const userId = getOptionalUserId(req);
+        if (userId) {
+            const vote = await PostVote.findOne({ post: doc._id, user: userId }).select("value");
+            post.userVote = vote ? vote.value : 0;
+        } else {
+            post.userVote = 0;
+        }
+
+        return res.json({ post });
+    } catch (err) {
+        if (err.name === "CastError") {
+            return res.status(400).json({ message: "Invalid post ID" });
+        }
+        return res.status(500).json({ message: "Failed to fetch post", error: err.message });
+    }
+});
+
+router.get("/:id/comments", async (req, res) => {
+    try {
+        const post = await Post.findOne({ _id: req.params.id, deletedBy: null });
+        if (!post) {
+            return res.status(404).json({ message: "Post not found" });
+        }
+
+        const comments = await Comment.find({ post: req.params.id })
+            .sort({ createdAt: 1 })
+            .populate("author", "username")
+            .lean();
+
+        return res.json({
+            comments: buildCommentTree(comments),
+            commentCount: post.commentCount
+        });
+    } catch (err) {
+        if (err.name === "CastError") {
+            return res.status(400).json({ message: "Invalid post ID" });
+        }
+        return res.status(500).json({ message: "Failed to fetch comments", error: err.message });
+    }
+});
+
+router.post("/:id/comments/create", Auth, async (req, res) => {
+    try {
+        const { content, parentComment } = req.body;
+
+        if (!content || !content.trim()) {
+            return res.status(400).json({ message: "Comment content is required" });
+        }
+
+        const post = await Post.findOne({ _id: req.params.id, deletedBy: null });
+        if (!post) {
+            return res.status(404).json({ message: "Post not found" });
+        }
+
+        let parentId = null;
+        if (parentComment) {
+            const parent = await Comment.findOne({
+                _id: parentComment,
+                post: req.params.id
+            });
+            if (!parent) {
+                return res.status(404).json({ message: "Parent comment not found" });
+            }
+            if (parent.deletedBy) {
+                return res.status(400).json({ message: "Cannot reply to a deleted comment" });
+            }
+            parentId = parent._id;
+        }
+
+        const comment = new Comment({
+            post: post._id,
+            author: req.userId,
+            parentComment: parentId,
+            content: content.trim()
+        });
+
+        await comment.save();
+        await Post.findByIdAndUpdate(post._id, { $inc: { commentCount: 1 } });
+        await comment.populate("author", "username");
+
+        return res.status(201).json({
+            message: "Comment created successfully",
+            comment: {
+                _id: comment._id,
+                post: comment.post,
+                parentComment: comment.parentComment,
+                author: comment.author,
+                content: comment.content,
+                score: comment.score,
+                editedAt: comment.editedAt,
+                isDeleted: false,
+                createdAt: comment.createdAt,
+                updatedAt: comment.updatedAt,
+                replies: []
+            }
+        });
+    } catch (err) {
+        if (err.name === "ValidationError" || err.name === "CastError") {
+            return res.status(400).json({ message: err.message });
+        }
+        return res.status(500).json({ message: "Failed to create comment", error: err.message });
+    }
+});
+
+const SORT_OPTIONS = {
+    newest: { createdAt: -1 },
+    oldest: { createdAt: 1 },
+    highest: { score: -1, createdAt: -1 },
+    lowest: { score: 1, createdAt: 1 },
+};
+
+// Get posts sorted by newest, oldest, highest, or lowest (defaults to newest, limit 10)
 router.get("/latest", async (req, res) => {
     try {
         const parsedLimit = Number.parseInt(req.query.limit, 10);
         const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 10;
+        const sortKey = typeof req.query.sort === "string" ? req.query.sort.toLowerCase() : "newest";
+        const sortStage = Object.hasOwn(SORT_OPTIONS, sortKey)
+            ? SORT_OPTIONS[sortKey]
+            : SORT_OPTIONS.newest;
 
-        const docs = await Post.find({ deletedBy: null }).sort({ createdAt: -1 }).limit(limit).populate("author", "username").populate("community", "name");
+        const docs = await Post.find({ deletedBy: null })
+            .sort(sortStage)
+            .limit(limit)
+            .populate("author", "username")
+            .populate("community", "name");
 
         const userId = getOptionalUserId(req);
         let voteMap = new Map();
-
         if (userId && docs.length > 0) {
             const postIds = docs.map((p) => p._id);
-            const votes = await PostVote.find({user: userId, post: { $in: postIds }}).select("post value");
-
+            const votes = await PostVote.find({ user: userId, post: { $in: postIds } }).select("post value");
             voteMap = new Map(votes.map((v) => [String(v.post), v.value]));
         }
 
@@ -162,6 +338,83 @@ router.get("/latest", async (req, res) => {
     } catch (err) {
         console.error("Error fetching posts:", err);
         return res.status(500).json({ message: "Failed to fetch posts." });
+    }
+});
+
+// summarize posts
+// POST /api/post/:id/summarize
+router.post('/:id/summarize', async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post || post.deletedBy) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+        // Return cached summary immediately without wasting AI compute
+        if (post.summary) {
+            return res.json({ summary: post.summary, cached: true });
+        }
+
+        const sourceText = `${post.title || ''}\n${post.content || ''}`.trim();
+        if (!sourceText) {
+            return res.status(400).json({ message: 'Post has no text to summarize' });
+        }
+
+        let summary = '';
+        let usedFallback = false;
+
+        if (process.env.GEMINI_API_KEY) {
+            try {
+                const response = await fetch(
+                    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [
+                                {
+                                    parts: [
+                                        {
+                                            text: `Summarize this Reddit post in 2-3 short sentences:\n\n${sourceText.slice(0, 4000)}`,
+                                        },
+                                    ],
+                                },
+                            ],
+                        }),
+                    }
+                );
+
+                const data = await response.json();
+                if (!response.ok) {
+                    console.error('Gemini API error:', response.status, data?.error || data);
+                } else {
+                    summary = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+                }
+            } catch (apiErr) {
+                console.error('Gemini fetch failed:', apiErr.message);
+            }
+        }
+
+        // Free local fallback if no API key is set or rate-limited
+        if (!summary) {
+            usedFallback = true;
+            const bodyOnly = (post.content || post.title || '').trim();
+            summary = bodyOnly.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ').slice(0, 240);
+        }
+
+        // Only persist real AI summaries (or offline fallback when no key is configured)
+        if (!usedFallback || !process.env.GEMINI_API_KEY) {
+            post.summary = summary;
+            await post.save();
+        }
+
+        return res.json({ summary, cached: false, fallback: usedFallback });
+    } catch (err) {
+        if (err.name === 'CastError') {
+            return res.status(400).json({ message: 'Invalid post ID' });
+        }
+        console.error('Summarize error:', err);
+        return res.status(500).json({ message: 'Failed to summarize post' });
     }
 });
 

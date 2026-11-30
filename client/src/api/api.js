@@ -44,6 +44,9 @@ export const getStoredUser = () => {
     return user ? JSON.parse(user) : null;
 };
 
+// The login token saved by Login.jsx
+export const isLoggedIn = () => Boolean(localStorage.getItem('token'));
+
 // Clear login information.
 export const logoutUser = async () => {
     const token = getToken();
@@ -160,14 +163,25 @@ export const createPost = async (formData) => {
     return checkResponse(response);
 };
 
-export const fetchLatestPosts = async (limit = 10) => {
-    const response = await fetch(`${SERVER_URL}/api/post/latest?limit=${limit}`, {
+export const fetchLatestPosts = async (limit = 10, sort = "newest") => {
+    const params = new URLSearchParams({
+        limit: String(limit),
+        sort,
+    });
+    const response = await fetch(`${SERVER_URL}/api/post/latest?${params.toString()}`, {
         headers: {
             ...authHeaders(),
         },
     });
     const data = await checkResponse(response);
     return Array.isArray(data) ? data : data?.posts || [];
+};
+
+export const getPostById = async (postId) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/get`, {
+        headers: authHeaders()
+    });
+    return checkResponse(response);
 };
 
 export const votePost = async (postId, value) => {
@@ -181,11 +195,68 @@ export const votePost = async (postId, value) => {
     });
     return checkResponse(response);
 };
+//summarize post with AI
+export const summarizePost = async (postId) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/summarize`, {
+        method: "POST",
+        headers: {
+            ...authHeaders(),
+        },
+    });
+    return checkResponse(response);
+};
 
 /* endregion */
 
-// The login token saved by Login.jsx
-export const isLoggedIn = () => Boolean(localStorage.getItem('token'));
+
+/* region Comments API */
+
+export const getComments = async (postId) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/comments`, {
+        headers: authHeaders()
+    });
+    return checkResponse(response);
+};
+
+export const createComment = async (postId, content, parentComment = null) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/comments/create`, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders()
+        },
+        body: JSON.stringify({ content, parentComment })
+    });
+
+    return checkResponse(response);
+};
+
+export const updateComment = async (commentId, content) => {
+    const response = await fetch(`${SERVER_URL}/api/comments/${commentId}`, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            ...authHeaders()
+        },
+        body: JSON.stringify({ content })
+    });
+
+    return checkResponse(response);
+};
+
+export const deleteComment = async (commentId) => {
+    const response = await fetch(`${SERVER_URL}/api/comments/${commentId}`, {
+        method: 'DELETE',
+        headers: authHeaders()
+    });
+
+    return checkResponse(response);
+};
+
+/* endregion */
+
+
+/* region Communities API */
 
 export const createCommunity = async (name, description) => {
     const response = await fetch(`${SERVER_URL}/api/communities`, {
@@ -201,7 +272,13 @@ export const createCommunity = async (name, description) => {
 };
 
 export const getCommunity = async (name) => {
-    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}`, {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}`);
+
+    return checkResponse(response);
+};
+
+export const getMembership = async (name) => {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}/membership`, {
         headers: authHeaders()
     });
 
@@ -225,6 +302,8 @@ export const leaveCommunity = async (name) => {
 
     return checkResponse(response);
 };
+
+/* endregion */
 
 export const searchUsers = async (search) => {
     const response = await fetch(

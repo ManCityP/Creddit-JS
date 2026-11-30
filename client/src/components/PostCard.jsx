@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import JoinButton from "./JoinButton";
-import { SERVER_URL, votePost } from "../api/api.js";
+import { SERVER_URL, votePost, summarizePost} from "../api/api.js";
 import "./PostCard.css";
 
 function formatMediaUrl(url = "") {
@@ -145,8 +145,7 @@ function PostCard({ post }) {
 
     function goToPostDetail() {
         if (!post._id) return;
-        //TODO: Navigate to a page with post and all its comments
-        //navigate(`/posts/${post._id}`);
+        navigate(`/posts/${post._id}`);
     }
 
     function handleCardKeyDown(e) {
@@ -193,6 +192,31 @@ function PostCard({ post }) {
     function handleMembershipChange(result) {
         setIsMember(result.isMember);
     }
+
+    // summary region
+    const [summary, setSummary] = useState(post.summary || "");
+    const [summarizing, setSummarizing] = useState(false);
+
+    useEffect(() => {
+        setSummary(post.summary || "");
+    }, [post._id, post.summary]);
+
+    async function handleSummarize(e) {
+        e.stopPropagation();
+        if (summarizing || summary || !post._id) return;
+
+        setSummarizing(true);
+        try {
+            const data = await summarizePost(post._id);
+            if (data?.summary) {
+                setSummary(data.summary);
+            }
+        } catch (err) {
+            console.error("Failed to summarize post:", err);
+        } finally {
+            setSummarizing(false);
+        }
+    }  //end of summary region
 
     function renderMediaContent(isExpanded = false) {
         if (!activeMedia) return null;
@@ -368,6 +392,22 @@ function PostCard({ post }) {
                     <h2 className="post-card-title">{post.title}</h2>
 
                     {post.content && <p className="post-card-text">{post.content}</p>}
+                    {summary ? (
+                        <div className="post-ai-summary" onClick={(e) => e.stopPropagation()}>
+                            <strong>AI Summary:</strong> {summary}
+                        </div>
+                    ) : (
+                        post.content && (
+                            <button
+                                type="button"
+                                className="ai-summarize-btn"
+                                onClick={handleSummarize}
+                                disabled={summarizing}
+                            >
+                                {summarizing ? "Summarizing..." : "AI Summarize"}
+                            </button>
+                        )
+                    )}
 
                     {activeMedia && (
                         <div

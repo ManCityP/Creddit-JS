@@ -3,6 +3,9 @@ import cors from 'cors';
 import dotenv from "dotenv";
 import connectDB from "./config/db.js";
 import User from "./models/User.js";
+import Post from "./models/Post.js";
+import PostVote from "./models/PostVote.js";
+import Comment from "./models/Comment.js";
 import bcrypt from "bcryptjs";
 import communityRoutes from "./routes/communityRoutes.js";
 import postRoutes from "./routes/postRoutes.js";
@@ -10,8 +13,7 @@ import chatRoutes from "./routes/chatRoutes.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import Auth from "./helpers/Auth.js";
-import Upload from "./helpers/upload.js";
-import Post from "./models/Post.js";
+import Upload from "./helpers/Upload.js";
 import Session from "./models/Session.js";
 import jwt from "jsonwebtoken";
 import http from "http";
@@ -94,17 +96,6 @@ app.use((err, _req, res, next) => {
     next(err);
 });
 
-function resolveMediaType(mimeType = "") {
-    if (mimeType.startsWith("image/")) return "image";
-    if (mimeType.startsWith("video/")) return "video";
-    if (mimeType.startsWith("audio/")) return "audio";
-    if (mimeType.startsWith("application/") || mimeType.startsWith("text/")) {
-        return "file";
-    }
-    return "other";
-}
-
-
 app.get("/", (req, res) => {
     res.send("Creddit Backend is running");
 });
@@ -173,7 +164,7 @@ app.post("/api/auth/login", async (req, res) => {
             message: "Login successful",
             token,
             user: {
-               id: user._id,
+                id: user._id,
                 username: user.username,
                 email: user.email,
                 avatar: user.avatar,
@@ -396,49 +387,107 @@ app.post("/api/auth/logout", Auth, async (req, res) => {
     }
 });
 
-
-
-app.post("/api/post/create", Auth, Upload.array("media", 20), async (req, res) => {
+app.patch("/api/comments/:commentId", Auth, async (req, res) => {
     try {
-        const { title, content, community } = req.body;
+        const { content } = req.body;
 
-        if (!title || !title.trim()) {
-            return res.status(400).json({ message: "Title is required" });
+        if (!content || !content.trim()) {
+            return res.status(400).json({ message: "Comment content is required" });
         }
 
-        const media = (req.files || []).map((file) => ({
-            url: `/uploads/${file.filename}`,
-            type: resolveMediaType(file.mimetype),
-            mimeType: file.mimetype
-        }));
-
-        const post = new Post({
-            title: title.trim(),
-            content: content ? content.trim() : "",
-            author: req.userId,
-            community: community || null,
-            media
-        });
-
-        await post.save();
-        await post.populate("author", "username");
-        if (post.community) {
-            await post.populate("community", "name");
+        const comment = await Comment.findById(req.params.commentId);
+        if (!comment) {
+            return res.status(404).json({ message: "Comment not found" });
+        }
+        if (comment.deletedBy) {
+            return res.status(400).json({ message: "Cannot edit a deleted comment" });
+        }
+        if (comment.author.toString() !== req.userId.toString()) {
+            return res.status(403).json({ message: "You can only edit your own comments" });
         }
 
-        return res.status(201).json({
-            message: "Post created successfully",
-            post,
+        comment.content = content.trim();
+        comment.editedAt = new Date();
+        await comment.save();
+        await comment.populate("author", "username");
+
+        return res.json({
+            message: "Comment updated successfully",
+            comment: {
+                _id: comment._id,
+                post: comment.post,
+                parentComment: comment.parentComment,
+                author: comment.author,
+                content: comment.content,
+                score: comment.score,
+                editedAt: comment.editedAt,
+                isDeleted: false,
+                createdAt: comment.createdAt,
+                updatedAt: comment.updatedAt
+            }
         });
     } catch (err) {
         if (err.name === "ValidationError" || err.name === "CastError") {
             return res.status(400).json({ message: err.message });
         }
-        return res
-            .status(500)
-            .json({ message: "Failed to create post", error: err.message });
+        return res.status(500).json({ message: "Failed to update comment", error: err.message });
     }
-})
+});
+
+app.delete("/api/comments/:commentId", Auth, async (req, res) => {
+    try {
+        const comment = await Comment.findById(req.params.commentId);
+        if (!comment) {
+            return res.status(404).json({ message: "Comment not found" });
+        }
+        if (comment.deletedBy) {
+            return res.status(400).json({ message: "Comment is already deleted" });
+        }
+        if (comment.author.toString() !== req.userId.toString()) {
+            return res.status(403).json({ message: "You can only delete your own comments" });
+        }
+
+        const hasReplies = Boolean(
+            await Comment.exists({ parentComment: comment._id })
+        );
+
+        if (hasReplies) {
+            comment.deletedBy = req.userId;
+            comment.content = "[deleted]";
+            await comment.save();
+        } else {
+            const parentId = comment.parentComment;
+            await Comment.deleteOne({ _id: comment._id });
+
+            // Clean up any soft-deleted ancestors that no longer have replies
+            let currentParentId = parentId;
+            while (currentParentId) {
+                const parent = await Comment.findById(currentParentId);
+                if (!parent || !parent.deletedBy) break;
+                const remainingChildren = await Comment.exists({ parentComment: parent._id });
+                if (remainingChildren) break;
+                currentParentId = parent.parentComment;
+                await Comment.deleteOne({ _id: parent._id });
+            }
+        }
+
+        await Post.findOneAndUpdate(
+            { _id: comment.post, commentCount: { $gt: 0 } },
+            { $inc: { commentCount: -1 } }
+        );
+
+        return res.json({
+            message: "Comment deleted successfully",
+            deletedId: comment._id,
+            softDeleted: hasReplies
+        });
+    } catch (err) {
+        if (err.name === "CastError") {
+            return res.status(400).json({ message: "Invalid comment ID" });
+        }
+        return res.status(500).json({ message: "Failed to delete comment", error: err.message });
+    }
+});
 
 await connectDB();
 const PORT = process.env.PORT || 5000;

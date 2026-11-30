@@ -1,7 +1,7 @@
 import express from "express";
 import Community from "../models/Community.js";
 import Membership from "../models/Membership.js";
-import protect, { optionalAuth } from "../middleware/auth.js";
+import Auth from "../helpers/Auth.js";
 
 const router = express.Router();
 
@@ -14,7 +14,7 @@ const DUPLICATE_KEY_ERROR = 11000;
 function isCreator(community, userId) {
     const creator = community.creator;
     if (!creator) return false;
-    return String(creator._id || creator) === userId;
+    return String(creator._id || creator) === String(userId);
 }
 
 async function getMemberCount(communityId) {
@@ -25,7 +25,7 @@ async function getMemberCount(communityId) {
 // Create a community (must be logged in)
 // POST /api/communities
 // body: { name, description }
-router.post("/", protect, async (req, res) => {
+router.post("/", Auth, async (req, res) => {
     const { name, description = "" } = req.body || {};
 
     if (typeof name !== "string" || !COMMUNITY_NAME_REGEX.test(name.trim())) {
@@ -46,12 +46,12 @@ router.post("/", protect, async (req, res) => {
         const created = await Community.create({
             name: name.trim(),
             description: description.trim(),
-            creator: req.user.id
+            creator: req.userId
         });
 
         // The creator is the first member (memberCount already starts at 1)
         try {
-            await Membership.create({ user: req.user.id, community: created._id });
+            await Membership.create({ user: req.userId, community: created._id });
         } catch (error) {
             // Don't leave a community behind whose member count is wrong
             await Community.deleteOne({ _id: created._id });
@@ -91,9 +91,8 @@ router.post("/", protect, async (req, res) => {
 
 // Get one community by name (capital letters don't matter)
 // GET /api/communities/:name
-// Anyone can see it. If you're logged in, it also says if you've joined
-// it (isMember) and if you're its moderator (isModerator).
-router.get("/:name", optionalAuth, async (req, res) => {
+// Anyone can see it, logged in or not.
+router.get("/:name", async (req, res) => {
     try {
         const community = await Community.findByName(req.params.name)
             .populate("creator", "username avatar");
@@ -105,20 +104,40 @@ router.get("/:name", optionalAuth, async (req, res) => {
             });
         }
 
-        let isMember = false;
-        let isModerator = false;
+        res.json({
+            success: true,
+            community
+        });
 
-        if (req.user) {
-            isModerator = isCreator(community, req.user.id);
-            isMember = isModerator || Boolean(await Membership.exists({
-                user: req.user.id,
-                community: community._id
-            }));
+    } catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message
+        });
+    }
+});
+
+// Has the logged-in user joined this community, and are they its moderator?
+// GET /api/communities/:name/membership
+router.get("/:name/membership", Auth, async (req, res) => {
+    try {
+        const community = await Community.findByName(req.params.name).select("_id creator");
+
+        if (!community) {
+            return res.status(404).json({
+                success: false,
+                message: "Community not found"
+            });
         }
+
+        const isModerator = isCreator(community, req.userId);
+        const isMember = isModerator || Boolean(await Membership.exists({
+            user: req.userId,
+            community: community._id
+        }));
 
         res.json({
             success: true,
-            community,
             isMember,
             isModerator
         });
@@ -133,7 +152,7 @@ router.get("/:name", optionalAuth, async (req, res) => {
 
 // Join a community (must be logged in). Joining twice does nothing.
 // POST /api/communities/:name/join
-router.post("/:name/join", protect, async (req, res) => {
+router.post("/:name/join", Auth, async (req, res) => {
     try {
         const community = await Community.findByName(req.params.name).select("_id name creator");
 
@@ -145,13 +164,13 @@ router.post("/:name/join", protect, async (req, res) => {
         }
 
         // The moderator is always a member, so there's nothing to do for them
-        if (!isCreator(community, req.user.id)) {
+        if (!isCreator(community, req.userId)) {
             // The unique (user, community) index lets only ONE request insert this
             // membership, even if several arrive at the same time. Only that request
             // adds 1 to the member count, so the count can't go wrong.
             let joinedNow = false;
             try {
-                await Membership.create({ user: req.user.id, community: community._id });
+                await Membership.create({ user: req.userId, community: community._id });
                 joinedNow = true;
             } catch (error) {
                 if (error.code !== DUPLICATE_KEY_ERROR) {
@@ -185,7 +204,7 @@ router.post("/:name/join", protect, async (req, res) => {
 
 // Leave a community (must be logged in). Leaving twice does nothing.
 // POST /api/communities/:name/leave
-router.post("/:name/leave", protect, async (req, res) => {
+router.post("/:name/leave", Auth, async (req, res) => {
     try {
         const community = await Community.findByName(req.params.name).select("_id name creator");
 
@@ -196,7 +215,7 @@ router.post("/:name/leave", protect, async (req, res) => {
             });
         }
 
-        if (isCreator(community, req.user.id)) {
+        if (isCreator(community, req.userId)) {
             return res.status(400).json({
                 success: false,
                 message: `You're the moderator of r/${community.name}, so you can't leave it`
@@ -207,7 +226,7 @@ router.post("/:name/leave", protect, async (req, res) => {
         // of them actually deletes the membership (deletedCount === 1), so the
         // member count only goes down once.
         const result = await Membership.deleteOne({
-            user: req.user.id,
+            user: req.userId,
             community: community._id
         });
 
