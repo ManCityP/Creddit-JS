@@ -5,7 +5,8 @@ import connectDB from "./config/db.js";
 import User from "./models/User.js";
 import bcrypt from "bcryptjs";
 import communityRoutes from "./routes/communityRoutes.js";
-
+import postRoutes from "./routes/postRoutes.js";
+import chatRoutes from "./routes/chatRoutes.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import Auth from "./helpers/Auth.js";
@@ -13,6 +14,8 @@ import Upload from "./helpers/upload.js";
 import Post from "./models/Post.js";
 import Session from "./models/Session.js";
 import jwt from "jsonwebtoken";
+import http from "http";
+import { Server } from "socket.io";
 
 
 dotenv.config();
@@ -21,6 +24,56 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+const httpServer = http.createServer(app);
+
+const io = new Server(httpServer, {
+    cors: {
+        origin: "*" //todo should be restricted to only
+    }               //todo our URLs after deployment
+});
+
+app.set("io", io); //send the io to routes
+
+io.use(async (socket, next) => {
+    try {
+        const token = socket.handshake.auth.token;
+
+        if (!token) {
+            return next(new Error("Authentication required"));
+        }
+
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+
+        const session = await Session.findById(decoded.sessionId);
+
+        if (!session ||
+            session.userId.toString() !== decoded.userId ||
+            session.expiresAt.getTime() <= Date.now()) {
+            return next(new Error("Invalid or expired session"));
+        }
+
+        socket.data.userId = decoded.userId;
+        socket.data.sessionId = decoded.sessionId;
+
+        next();
+
+    } catch (error) {
+        next(new Error("Authentication failed"));
+    }
+});
+
+io.on("connection", (socket) => {
+    const userId = socket.data.userId;
+
+    socket.join(`user:${userId}`);
+
+    console.log("User connected:", userId);
+
+    socket.on("disconnect", () => {
+        console.log("User disconnected:", userId);
+    });
+});
+
 app.use(cors());
 app.use(express.json());
 
@@ -28,6 +81,8 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.use("/api/communities", communityRoutes);
+app.use("/api/post", postRoutes);
+app.use("/api/chat", chatRoutes);
 
 app.use((err, _req, res, next) => {
     if (err && err.name === "MulterError") {
@@ -206,9 +261,6 @@ app.post("/api/auth/register", async (req, res) => {
     }
 });
 
-
-
-
 app.post("/api/auth/logout", Auth, async (req, res) => {
     try {
         await Session.findByIdAndDelete(req.sessionId);
@@ -275,6 +327,6 @@ app.post("/api/post/create", Auth, Upload.array("media", 20), async (req, res) =
 await connectDB();
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, () => {
-    console.log("Server running on port 5000");
+httpServer.listen(PORT, () => {
+    console.log(`Server running on port ${PORT}`);
 });

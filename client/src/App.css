@@ -162,6 +162,23 @@
   line-height: 14px;
 }
 
+.chat-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 25px;
+  font-size: 14px;
+  font-weight: bold;
+  color: var(--text);
+  text-decoration: none;
+  transition: 0.2s;
+}
+
+.chat-btn:hover {
+  background-color: var(--input-bg);
+}
 
 @media (max-width: 500px) {
   .navbar {
@@ -183,7 +200,8 @@
   }
 
   .login-btn,
-  .signup-btn {
+  .signup-btn,
+  .chat-btn{
     padding: 9px 12px;
   }
 
