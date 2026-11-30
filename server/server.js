@@ -10,7 +10,7 @@ import chatRoutes from "./routes/chatRoutes.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import Auth from "./helpers/Auth.js";
-import Upload from "./helpers/upload.js";
+import Upload from "./helpers/Upload.js";
 import Post from "./models/Post.js";
 import Session from "./models/Session.js";
 import jwt from "jsonwebtoken";
