@@ -7,6 +7,7 @@ import CommentsPage from './pages/CommentsPage.jsx'
 import Navbar from './components/Navbar.jsx'
 import CreateCommunity from './pages/CreateCommunity.jsx'
 import Community from './pages/Community.jsx'
+import Chat from "./pages/Chat.jsx";
 import { Routes, Route } from 'react-router-dom'
 
 function App() {
@@ -23,6 +24,7 @@ function App() {
             <Route path="/register" element={<Register />} />
             <Route path="/create-community" element={<CreateCommunity />} />
             <Route path="/r/:name" element={<Community />} />
+            <Route path="/chat" element={<Chat />} />
         </Routes>
     </>
   )

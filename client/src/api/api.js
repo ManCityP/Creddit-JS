@@ -1,46 +1,5 @@
 export const SERVER_URL = 'http://localhost:5000';
 
-// Retrieve the saved token.
-export const getToken = () => {
-    return localStorage.getItem("token");
-};
-
-// Retrieve the saved user information.
-export const getStoredUser = () => {
-    const user = localStorage.getItem("user");
-    return user ? JSON.parse(user) : null;
-};
-
-// The login token saved by Login.jsx
-export const isLoggedIn = () => Boolean(localStorage.getItem('token'));
-
-const authHeaders = () => {
-    const token = localStorage.getItem('token');
-    return token ? { Authorization: `Bearer ${token}` } : {};
-};
-
-// Clear login information.
-export const logoutUser = async () => {
-    const token = getToken();
-
-    try {
-        if (token) {
-            const response = await fetch(`${SERVER_URL}/api/auth/logout`, {
-                method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${token}`
-                }
-            });
-
-            await checkResponse(response);
-        }
-    } finally {
-        // Always clear local login information,
-        // even if the server request fails.
-        localStorage.removeItem("token");
-        localStorage.removeItem("user");
-    }
-};
 
 // Check the response and show useful server errors.
 const checkResponse = async (response) => {
@@ -69,6 +28,47 @@ const checkResponse = async (response) => {
     return response.json();
 };
 
+const authHeaders = () => {
+    const token = localStorage.getItem('token');
+    return token ? { Authorization: `Bearer ${token}` } : {};
+};
+
+// Retrieve the saved token.
+export const getToken = () => {
+    return localStorage.getItem("token");
+};
+
+// Retrieve the saved user information.
+export const getStoredUser = () => {
+    const user = localStorage.getItem("user");
+    return user ? JSON.parse(user) : null;
+};
+
+// The login token saved by Login.jsx
+export const isLoggedIn = () => Boolean(localStorage.getItem('token'));
+
+// Clear login information.
+export const logoutUser = async () => {
+    const token = getToken();
+
+    try {
+        if (token) {
+            const response = await fetch(`${SERVER_URL}/api/auth/logout`, {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${token}`
+                }
+            });
+
+            await checkResponse(response);
+        }
+    } finally {
+        // Always clear local login information,
+        // even if the server request fails.
+        localStorage.removeItem("token");
+        localStorage.removeItem("user");
+    }
+};
 
 // Login API
 export const loginUser = async (email, password) => {
@@ -103,13 +103,6 @@ export const registerUser = async (username, email, password) => {
     return checkResponse(response);
 };
 
-export const getCurrentUser = async () => {
-    const response = await fetch(`${SERVER_URL}/api/auth/me`, {
-        headers: authHeaders()
-    });
-    return checkResponse(response);
-};
-
 
 /* region Posts API */
 
@@ -128,8 +121,12 @@ export const createPost = async (formData) => {
     return checkResponse(response);
 };
 
-export const fetchLatestPosts = async (limit = 10) => {
-    const response = await fetch(`${SERVER_URL}/api/post/latest?limit=${limit}`, {
+export const fetchLatestPosts = async (limit = 10, sort = "newest") => {
+    const params = new URLSearchParams({
+        limit: String(limit),
+        sort,
+    });
+    const response = await fetch(`${SERVER_URL}/api/post/latest?${params.toString()}`, {
         headers: {
             ...authHeaders(),
         },
@@ -160,6 +157,16 @@ export const votePost = async (postId, value) => {
             ...authHeaders(),
         },
         body: JSON.stringify({ value }),
+    });
+    return checkResponse(response);
+};
+//summarize post with AI
+export const summarizePost = async (postId) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}/summarize`, {
+        method: "POST",
+        headers: {
+            ...authHeaders(),
+        },
     });
     return checkResponse(response);
 };
@@ -230,7 +237,13 @@ export const createCommunity = async (name, description) => {
 };
 
 export const getCommunity = async (name) => {
-    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}`, {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}`);
+
+    return checkResponse(response);
+};
+
+export const getMembership = async (name) => {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}/membership`, {
         headers: authHeaders()
     });
 
@@ -256,3 +269,83 @@ export const leaveCommunity = async (name) => {
 };
 
 /* endregion */
+
+export const searchUsers = async (search) => {
+    const response = await fetch(
+        `${SERVER_URL}/api/chat/users?search=${encodeURIComponent(search)}`,
+        {
+            method: "GET",
+            headers: authHeaders()
+        }
+    );
+
+    return checkResponse(response);
+};
+
+export const startConversation = async (receiverId) => {
+    const response = await fetch(
+        `${SERVER_URL}/api/chat/conversations`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...authHeaders()
+            },
+            body: JSON.stringify({ receiverId })
+        }
+    );
+
+    return checkResponse(response);
+};
+
+export const getConversations = async () => {
+    const response = await fetch(
+        `${SERVER_URL}/api/chat/conversations`,
+        {
+            method: "GET",
+            headers: authHeaders()
+        }
+    );
+
+    return checkResponse(response);
+};
+
+export const getMessages = async (conversationId) => {
+    const response = await fetch(
+        `${SERVER_URL}/api/chat/${conversationId}/messages`,
+        {
+            method: "GET",
+            headers: authHeaders()
+        }
+    );
+
+    return checkResponse(response);
+};
+
+export const sendMessage = async (conversationId, content) => {
+    const response = await fetch(
+        `${SERVER_URL}/api/chat/${conversationId}/messages`,
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                ...authHeaders()
+            },
+            body: JSON.stringify({ content })
+        }
+    );
+
+    return checkResponse(response);
+};
+
+export const markAsRead = async (conversationId) => {
+    const response = await fetch(
+        `${SERVER_URL}/api/chat/${conversationId}/read`,
+        {
+            method: "PATCH",
+            headers: authHeaders()
+        }
+    );
+
+    return checkResponse(response);
+};

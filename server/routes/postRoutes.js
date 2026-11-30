@@ -134,21 +134,34 @@ router.post("/:id/vote", Auth, async (req, res) => {
     }
 });
 
-// Get latest posts (defaults to 10)
+const SORT_OPTIONS = {
+    newest: { createdAt: -1 },
+    oldest: { createdAt: 1 },
+    highest: { score: -1, createdAt: -1 },
+    lowest: { score: 1, createdAt: 1 },
+};
+
+// Get posts sorted by newest, oldest, highest, or lowest (defaults to newest, limit 10)
 router.get("/latest", async (req, res) => {
     try {
         const parsedLimit = Number.parseInt(req.query.limit, 10);
         const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 10;
+        const sortKey = typeof req.query.sort === "string" ? req.query.sort.toLowerCase() : "newest";
+        const sortStage = Object.hasOwn(SORT_OPTIONS, sortKey)
+            ? SORT_OPTIONS[sortKey]
+            : SORT_OPTIONS.newest;
 
-        const docs = await Post.find({ deletedBy: null }).sort({ createdAt: -1 }).limit(limit).populate("author", "username").populate("community", "name");
+        const docs = await Post.find({ deletedBy: null })
+            .sort(sortStage)
+            .limit(limit)
+            .populate("author", "username")
+            .populate("community", "name");
 
         const userId = getOptionalUserId(req);
         let voteMap = new Map();
-
         if (userId && docs.length > 0) {
             const postIds = docs.map((p) => p._id);
-            const votes = await PostVote.find({user: userId, post: { $in: postIds }}).select("post value");
-
+            const votes = await PostVote.find({ user: userId, post: { $in: postIds } }).select("post value");
             voteMap = new Map(votes.map((v) => [String(v.post), v.value]));
         }
 
@@ -162,6 +175,82 @@ router.get("/latest", async (req, res) => {
     } catch (err) {
         console.error("Error fetching posts:", err);
         return res.status(500).json({ message: "Failed to fetch posts." });
+    }
+});
+// summarize posts
+// POST /api/post/:id/summarize
+router.post('/:id/summarize', async (req, res) => {
+    try {
+        const post = await Post.findById(req.params.id);
+        if (!post || post.deletedBy) {
+            return res.status(404).json({ message: 'Post not found' });
+        }
+
+        // Return cached summary immediately without wasting AI compute
+        if (post.summary) {
+            return res.json({ summary: post.summary, cached: true });
+        }
+
+        const sourceText = `${post.title || ''}\n${post.content || ''}`.trim();
+        if (!sourceText) {
+            return res.status(400).json({ message: 'Post has no text to summarize' });
+        }
+
+        let summary = '';
+        let usedFallback = false;
+
+        if (process.env.GEMINI_API_KEY) {
+            try {
+                const response = await fetch(
+                    `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${process.env.GEMINI_API_KEY}`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [
+                                {
+                                    parts: [
+                                        {
+                                            text: `Summarize this Reddit post in 2-3 short sentences:\n\n${sourceText.slice(0, 4000)}`,
+                                        },
+                                    ],
+                                },
+                            ],
+                        }),
+                    }
+                );
+
+                const data = await response.json();
+                if (!response.ok) {
+                    console.error('Gemini API error:', response.status, data?.error || data);
+                } else {
+                    summary = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+                }
+            } catch (apiErr) {
+                console.error('Gemini fetch failed:', apiErr.message);
+            }
+        }
+
+        // Free local fallback if no API key is set or rate-limited
+        if (!summary) {
+            usedFallback = true;
+            const bodyOnly = (post.content || post.title || '').trim();
+            summary = bodyOnly.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ').slice(0, 240);
+        }
+
+        // Only persist real AI summaries (or offline fallback when no key is configured)
+        if (!usedFallback || !process.env.GEMINI_API_KEY) {
+            post.summary = summary;
+            await post.save();
+        }
+
+        return res.json({ summary, cached: false, fallback: usedFallback });
+    } catch (err) {
+        if (err.name === 'CastError') {
+            return res.status(400).json({ message: 'Invalid post ID' });
+        }
+        console.error('Summarize error:', err);
+        return res.status(500).json({ message: 'Failed to summarize post' });
     }
 });
 

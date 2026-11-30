@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getStoredUser, logoutUser } from '../api/api';
+import { MessageCircle } from "lucide-react";
 
 function Navbar() {
     const [user, setUser] = useState(getStoredUser);
@@ -48,6 +49,11 @@ function Navbar() {
                         <Link to="/create-community" className="create-btn">
                             <span className="create-btn-plus">+</span>
                             <span className="create-btn-text">Create community</span>
+                        </Link>
+
+                        <Link to="/chat" className="chat-btn">
+                            <MessageCircle size={21} />
+                            <span>Chat</span>
                         </Link>
 
                         <div className="user-menu">
