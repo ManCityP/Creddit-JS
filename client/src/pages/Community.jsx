@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getCommunity } from "../api/api";
+import { getCommunity, getMembership, isLoggedIn } from "../api/api";
 import JoinButton from "../components/JoinButton";
 import "./Community.css";
 
@@ -52,10 +52,7 @@ function CommunityView({ name }) {
 
         getCommunity(name)
             .then((data) => {
-                if (ignore) return;
-                setCommunity(data.community);
-                setIsMember(data.isMember);
-                setIsModerator(data.isModerator);
+                if (!ignore) setCommunity(data.community);
             })
             .catch((err) => {
                 if (ignore) return;
@@ -65,6 +62,18 @@ function CommunityView({ name }) {
                     setError(err.message);
                 }
             });
+
+        // Only logged-in users can be members. If the login has expired,
+        // the page still works and just shows "Join".
+        if (isLoggedIn()) {
+            getMembership(name)
+                .then((data) => {
+                    if (ignore) return;
+                    setIsMember(data.isMember);
+                    setIsModerator(data.isModerator);
+                })
+                .catch(() => {});
+        }
 
         return () => {
             ignore = true;

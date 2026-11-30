@@ -169,7 +169,13 @@ export const createCommunity = async (name, description) => {
 };
 
 export const getCommunity = async (name) => {
-    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}`, {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}`);
+
+    return checkResponse(response);
+};
+
+export const getMembership = async (name) => {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}/membership`, {
         headers: authHeaders()
     });
 
