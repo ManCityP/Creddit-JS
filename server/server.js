@@ -181,6 +181,124 @@ app.post("/api/auth/login", async (req, res) => {
     }
 });
 
+// Get the currently authenticated user's information used mainly for when user opens webpage to check if he has a valid session or no
+app.get("/api/auth/me", Auth, async (req, res) => {
+    try {
+        const user = await User.findById(req.userId).select(
+            "username email avatar bio"
+        );
+
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                message: "User not found. Please log in again."
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            user: {
+                id: user._id,
+                username: user.username,
+                email: user.email,
+                avatar: user.avatar,
+                bio: user.bio
+            }
+        });
+
+    } catch (error) {
+        console.error("Get current user error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Server error while retrieving user information"
+        });
+    }
+});
+
+
+app.put("/api/auth/me", Auth, Upload.single("avatar"), async (req, res) => {
+    try {
+        const user = await User.findById(req.userId);
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        const username = req.body.username.trim();
+        const email = req.body.email.trim().toLowerCase();
+        const bio = req.body.bio || "";
+
+        // Check if another user already uses this username or email
+        const existingUser = await User.findOne({
+            _id: { $ne: req.userId },
+            $or: [
+                { username },
+                { email }
+            ]
+        });
+
+        if (existingUser) {
+            if (existingUser.username === username) {
+                return res.status(409).json({
+                    success: false,
+                    message: "Username already exists"
+                });
+            }
+
+            return res.status(409).json({
+                success: false,
+                message: "Email already exists"
+            });
+        }
+
+        // Update profile information
+        user.username = username;
+        user.email = email;
+        user.bio = bio.trim();
+
+        // Update avatar only if a new image was uploaded
+        if (req.file) {
+            user.avatar = `/uploads/${req.file.filename}`;
+        }
+
+        await user.save();
+
+        return res.status(200).json({
+            success: true,
+            message: "Profile updated successfully",
+            user: {
+                id: user._id,
+                username: user.username,
+                email: user.email,
+                bio: user.bio,
+                avatar: user.avatar
+            }
+        });
+
+    } catch (error) {
+        console.error("Profile update error:", error);
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "Username or email already exists"
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Server error while updating profile"
+        });
+    }
+});
+
+
+
+
 app.post("/api/auth/register", async (req, res) => {
     try {
         const { username, email, password } = req.body;
