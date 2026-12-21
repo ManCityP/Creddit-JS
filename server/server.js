@@ -8,6 +8,7 @@ import PostVote from "./models/PostVote.js";
 import Comment from "./models/Comment.js";
 import bcrypt from "bcryptjs";
 import communityRoutes from "./routes/communityRoutes.js";
+import searchRoutes from "./routes/searchRoutes.js";
 import postRoutes from "./routes/postRoutes.js";
 import chatRoutes from "./routes/chatRoutes.js";
 import path from "path";
@@ -46,6 +47,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
 app.use("/api/communities", communityRoutes);
+app.use("/api/search", searchRoutes);
 app.use("/api/post", postRoutes);
 app.use("/api/chat", chatRoutes);
 

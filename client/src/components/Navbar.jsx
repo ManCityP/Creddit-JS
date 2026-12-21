@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { getStoredUser, logoutUser, SERVER_URL } from '../api/api';
 import { MessageCircle } from "lucide-react";
+import SearchBar from "./SearchBar";
 
 function Navbar() {
     const [user, setUser] = useState(getStoredUser);
@@ -68,6 +69,8 @@ function Navbar() {
                 <img src="/frisset.jpg" alt="Creddit" />
                 <span>Creddit</span>
             </Link>
+
+            <SearchBar />
 
             <div className="navbar-actions">
                 {user ? (
