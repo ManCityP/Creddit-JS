@@ -223,6 +223,7 @@ router.put("/:id", Auth, Upload.array("media", 20), async (req, res) => {
         }
 
         post.media = nextMedia;
+        post.summary = null;
         post.editedAt = new Date();
         await post.save();
         await post.populate("author", "username");
