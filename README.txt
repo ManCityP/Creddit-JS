@@ -6,7 +6,7 @@ How to run:
     PORT=5000
     MONGO_URI=mongodb+srv://<db_username>:<db_password>@creddit.2jcodnj.mongodb.net/
     JWT_SECRET={any random string}
-    GEMINI_API_KEY=AQ.Ab8RN6KYtMtB1zDtsomXGr_EAipoRL-zbG1oMjtDMgQ2ZH_Ylg
+    GEMINI_API_KEY={}
 
   You will find your db_username and db_password in:
   -> MongoDB left sidebar
