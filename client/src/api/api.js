@@ -174,10 +174,11 @@ export const updatePost = async (postId, formData) => {
     return checkResponse(response);
 };
 
-export const fetchLatestPosts = async (limit = 10, sort = "newest") => {
+export const fetchLatestPosts = async (limit = 10, sort = "newest", page = 1) => {
     const params = new URLSearchParams({
         limit: String(limit),
         sort,
+        page: String(page),
     });
     const response = await fetch(`${SERVER_URL}/api/post/latest?${params.toString()}`, {
         headers: {
@@ -185,7 +186,14 @@ export const fetchLatestPosts = async (limit = 10, sort = "newest") => {
         },
     });
     const data = await checkResponse(response);
-    return Array.isArray(data) ? data : data?.posts || [];
+
+    if (Array.isArray(data)) {
+        return { posts: data, hasMore: data.length === limit };
+    }
+
+    const posts = Array.isArray(data?.posts) ? data.posts : [];
+    const hasMore = typeof data?.hasMore === "boolean" ? data.hasMore : posts.length === limit;
+    return { posts, hasMore };
 };
 
 export const getPostById = async (postId) => {

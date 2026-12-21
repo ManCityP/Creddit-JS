@@ -430,7 +430,12 @@ const SORT_OPTIONS = {
 router.get("/latest", async (req, res) => {
     try {
         const parsedLimit = Number.parseInt(req.query.limit, 10);
-        const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : 10;
+        const limit = Number.isFinite(parsedLimit) && parsedLimit > 0 ? Math.min(parsedLimit, 50) : 10;
+
+        const parsedPage = Number.parseInt(req.query.page, 10);
+        const page = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+        const skip = (page - 1) * limit;
+
         const sortKey = typeof req.query.sort === "string" ? req.query.sort.toLowerCase() : "newest";
         const sortStage = Object.hasOwn(SORT_OPTIONS, sortKey)
             ? SORT_OPTIONS[sortKey]
@@ -438,25 +443,29 @@ router.get("/latest", async (req, res) => {
 
         const docs = await Post.find({ deletedBy: null })
             .sort(sortStage)
-            .limit(limit)
+            .skip(skip)
+            .limit(limit + 1)
             .populate("author", "username")
             .populate("community", "name");
 
+        const hasMore = docs.length > limit;
+        const pageDocs = hasMore ? docs.slice(0, limit) : docs;
+
         const userId = getOptionalUserId(req);
         let voteMap = new Map();
-        if (userId && docs.length > 0) {
-            const postIds = docs.map((p) => p._id);
+        if (userId && pageDocs.length > 0) {
+            const postIds = pageDocs.map((p) => p._id);
             const votes = await PostVote.find({ user: userId, post: { $in: postIds } }).select("post value");
             voteMap = new Map(votes.map((v) => [String(v.post), v.value]));
         }
 
-        const posts = docs.map((doc) => {
+        const posts = pageDocs.map((doc) => {
             const obj = doc.toObject();
             obj.userVote = voteMap.get(String(doc._id)) || 0;
             return obj;
         });
 
-        return res.status(200).json({ posts });
+        return res.status(200).json({ posts, page, hasMore });
     } catch (err) {
         console.error("Error fetching posts:", err);
         return res.status(500).json({ message: "Failed to fetch posts." });

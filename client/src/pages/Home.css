@@ -1,4 +1,3 @@
-
 /* ================================
    Home Page Layout
 ================================ */
@@ -160,6 +159,11 @@
     display: flex;
     flex-direction: column;
     gap: 16px;
+}
+
+.home-sentinel {
+    height: 1px;
+    width: 100%;
 }
 
 .home-status {
