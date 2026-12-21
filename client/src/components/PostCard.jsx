@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import JoinButton from "./JoinButton";
 import {
@@ -94,6 +94,10 @@ function PostCard({ post, onPostUpdated }) {
     const [summary, setSummary] = useState(currentPost.summary || "");
     const [summarizing, setSummarizing] = useState(false);
 
+    const [showFullText, setShowFullText] = useState(false);
+    const [isTextTruncated, setIsTextTruncated] = useState(false);
+    const contentRef = useRef(null);
+
     useEffect(() => {
         setCurrentPost(post);
         setVoteStatus(post.userVote || 0);
@@ -105,6 +109,7 @@ function PostCard({ post, onPostUpdated }) {
         setEditTitle(post.title || "");
         setEditContent(post.content || "");
         setSummary(post.summary || "");
+        setShowFullText(false);
 
         const nextComm =
             post.community && typeof post.community === "object" ? post.community : null;
@@ -138,6 +143,29 @@ function PostCard({ post, onPostUpdated }) {
             ignore = true;
         };
     }, [communityName, currentUserId]);
+
+    useEffect(() => {
+        setShowFullText(false);
+    }, [currentPost._id, isEditing]);
+
+    useEffect(() => {
+        if (isEditing || !currentPost.content) {
+            setIsTextTruncated(false);
+            return;
+        }
+
+        const el = contentRef.current;
+        if (!el) return;
+
+        const checkOverflow = () => {
+            if (showFullText) return;
+            setIsTextTruncated(el.scrollHeight > el.clientHeight + 1);
+        };
+
+        checkOverflow();
+        window.addEventListener("resize", checkOverflow);
+        return () => window.removeEventListener("resize", checkOverflow);
+    }, [currentPost.content, currentPost._id, isEditing, showFullText]);
 
     const authorName =
         typeof currentPost.author === "object"
@@ -253,9 +281,13 @@ function PostCard({ post, onPostUpdated }) {
         setEditError("");
         try {
             const response = await updatePost(currentPost._id, formData);
-            const updated = response?.post || currentPost;
+            const updated = {
+                ...(response?.post || currentPost),
+                summary: response?.post?.summary ?? "",
+            };
             setCurrentPost(updated);
             setSummary(updated.summary || "");
+            setShowFullText(false);
             setIsEditing(false);
             setNewFiles([]);
             onPostUpdated?.(updated);
@@ -666,7 +698,28 @@ function PostCard({ post, onPostUpdated }) {
                             <h2 className="post-card-title">{currentPost.title}</h2>
 
                             {currentPost.content && (
-                                <p className="post-card-text">{currentPost.content}</p>
+                                <div className="post-card-text-wrap">
+                                    <p
+                                        ref={contentRef}
+                                        className={`post-card-text ${
+                                            showFullText ? "expanded" : ""
+                                        }`}
+                                    >
+                                        {currentPost.content}
+                                    </p>
+                                    {(isTextTruncated || showFullText) && (
+                                        <button
+                                            type="button"
+                                            className="read-more-btn"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                setShowFullText((prev) => !prev);
+                                            }}
+                                        >
+                                            {showFullText ? "Show less" : "Read more"}
+                                        </button>
+                                    )}
+                                </div>
                             )}
 
                             {summary ? (
