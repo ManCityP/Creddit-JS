@@ -165,6 +165,15 @@ export const createPost = async (formData) => {
     return checkResponse(response);
 };
 
+export const updatePost = async (postId, formData) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: formData,
+    });
+    return checkResponse(response);
+};
+
 export const fetchLatestPosts = async (limit = 10, sort = "newest") => {
     const params = new URLSearchParams({
         limit: String(limit),

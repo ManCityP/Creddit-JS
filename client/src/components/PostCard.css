@@ -112,13 +112,158 @@
     font-weight: 600;
 }
 
+.post-community.link {
+    text-decoration: none;
+}
+
+.post-community.link:hover {
+    color: var(--primary);
+    text-decoration: underline;
+}
+
+
 .post-author,
 .post-time {
     color: var(--text-secondary);
 }
 
+.post-edited-tag {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--text-secondary);
+}
+
 .post-join-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     flex-shrink: 0;
+}
+
+.post-edit-btn {
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background-color: var(--input-bg);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.post-edit-btn:hover {
+    border-color: var(--primary);
+}
+
+.post-edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.post-edit-label {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.post-edit-input,
+.post-edit-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 9px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background-color: var(--input-bg);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+}
+
+.post-edit-textarea {
+    resize: vertical;
+}
+
+.post-edit-media-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.post-edit-empty {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.post-edit-media-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.post-edit-media-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    border-radius: 999px;
+    background-color: var(--input-bg);
+    border: 1px solid var(--border);
+    font-size: 12px;
+}
+
+.post-edit-remove-btn {
+    border: none;
+    background: transparent;
+    color: var(--primary);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+}
+
+.post-edit-file-input {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.post-edit-error {
+    padding: 8px 12px;
+    border-radius: 8px;
+    background-color: rgba(255, 69, 0, 0.12);
+    border: 1px solid var(--primary);
+    font-size: 13px;
+}
+
+.post-edit-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.post-edit-save-btn {
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: none;
+    background-color: var(--primary);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.post-edit-cancel-btn {
+    padding: 8px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background-color: var(--input-bg);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
 }
 
 .post-card-title {
@@ -148,7 +293,6 @@
     gap: 8px;
 }
 
-/* Fixed height prevents layout jumps when switching between items of different dimensions */
 .post-media-preview {
     position: relative;
     width: 100%;
@@ -336,7 +480,6 @@
     border-color: var(--border);
 }
 
-/* Reddit-style expanded overlay (above page without browser fullscreen) */
 .media-lightbox-backdrop {
     position: fixed;
     inset: 0;
@@ -425,23 +568,6 @@
     font-size: 24px;
 }
 
-@media (max-width: 540px) {
-    .post-card-body {
-        padding: 12px;
-    }
-
-    .post-card-title {
-        font-size: 16px;
-    }
-
-    .post-media-preview {
-        height: 250px;
-    }
-
-    .media-lightbox-backdrop {
-        padding: 10px;
-    }
-}
 .ai-summarize-btn {
     align-self: flex-start;
     margin-top: 4px;
@@ -474,4 +600,22 @@
     border-radius: 4px;
     font-size: 0.9rem;
     line-height: 1.4;
+}
+
+@media (max-width: 540px) {
+    .post-card-body {
+        padding: 12px;
+    }
+
+    .post-card-title {
+        font-size: 16px;
+    }
+
+    .post-media-preview {
+        height: 250px;
+    }
+
+    .media-lightbox-backdrop {
+        padding: 10px;
+    }
 }
