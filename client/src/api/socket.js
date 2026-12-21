@@ -1,8 +1,9 @@
 import { io } from "socket.io-client";
-import { getToken } from "./api.js";
+import { getToken, SERVER_URL } from "./api.js";
 
-const socket = io("http://localhost:5000", {
+const socket = io(SERVER_URL, {
     autoConnect: false,
+
     auth: (callback) => {
         callback({ token: getToken() });
     }

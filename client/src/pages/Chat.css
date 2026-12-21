@@ -349,3 +349,142 @@
     font-size: 11px;
     color: #999;
 }
+
+/* ==================== Online indicator ==================== */
+
+.chat-avatar-wrap {
+    position: relative;
+    flex-shrink: 0;
+}
+
+.chat-online-dot {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+
+    width: 12px;
+    height: 12px;
+
+    border: 2px solid #18191b;
+    border-radius: 50%;
+    background: #46cb82;
+}
+
+
+/* ==================== Conversation preview ==================== */
+
+.chat-user-info {
+    flex: 1;
+}
+
+.chat-preview-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+}
+
+.chat-preview-header strong,
+.chat-preview {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-preview-header time {
+    font-size: 10px;
+    color: #aaa;
+    flex-shrink: 0;
+}
+
+.chat-preview.unread {
+    color: #fff;
+    font-weight: 600;
+}
+
+
+/* ==================== Unread message badge ==================== */
+
+.chat-unread {
+    display: grid;
+    place-items: center;
+
+    min-width: 22px;
+    height: 22px;
+    padding: 0 5px;
+
+    background: #ff4500;
+    color: white;
+
+    border-radius: 12px;
+
+    font-size: 11px;
+    font-weight: bold;
+
+    flex-shrink: 0;
+}
+
+
+/* ==================== Connection status ==================== */
+
+.chat-connection,
+.chat-error {
+    padding: 9px 14px;
+    font-size: 12px;
+    background: #38302a;
+    color: #ffd1a8;
+}
+
+
+/* ==================== Error messages ==================== */
+
+.chat-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    background: #4b2626;
+    color: #ffd2d2;
+}
+
+.chat-error button {
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+
+/* ==================== Read receipts ==================== */
+
+.chat-read {
+    color: #7bd6a4;
+}
+
+
+/* ==================== Responsive design ==================== */
+
+@media (max-width: 700px) {
+
+    .chat-preview-header time {
+        display: none;
+    }
+
+    .chat-user-item {
+        gap: 6px;
+    }
+
+    .chat-unread {
+        min-width: 18px;
+        height: 18px;
+    }
+}
+
+.chat-messages {
+    overflow-anchor: none;
+}
+
+.chat-message {
+    flex-shrink: 0;
+}

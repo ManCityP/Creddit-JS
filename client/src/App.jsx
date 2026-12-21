@@ -8,33 +8,133 @@ import Navbar from './components/Navbar.jsx'
 import CreateCommunity from './pages/CreateCommunity.jsx'
 import Community from './pages/Community.jsx'
 import Chat from "./pages/Chat.jsx";
-import { Routes, Route } from 'react-router-dom'
+import { Routes, Route, Navigate } from 'react-router-dom';
 import Profile from './pages/Profile.jsx';
-
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { getToken, getCurrentUser } from './api/api';
+import socket from './api/socket.js';
+
 
 function App() {
+    const [authToken, setAuthToken] = useState(getToken);
 
-  // to check if the session stored locally is still valid or expired from back-end
-  useEffect(() => {
-    async function checkSession() {
-        if (!getToken()) return;
+    // to check if the session stored locally is still valid or expired from back-end
+    useEffect(() => {
 
-        try {
-            await getCurrentUser();
-        } catch (error) {
-            if (error.status === 401) {
-                localStorage.removeItem("token");
-                localStorage.removeItem("user");
+        async function checkSession() {
 
-                window.dispatchEvent(new Event("sessionExpired"));
+            const token = getToken();
+
+            if (!token) return;
+
+            try {
+                await getCurrentUser();
+
+            } catch (error) {
+
+                if (
+                    error.status === 401 &&
+                    getToken() === token
+                ) {
+                    localStorage.removeItem("token");
+                    localStorage.removeItem("user");
+
+                    window.dispatchEvent(
+                        new Event("sessionExpired")
+                    );
+                }
             }
         }
-    }
 
-    checkSession();
-}, []);
+        checkSession();
+
+    }, []);
+
+    useEffect(() => {
+
+        function syncAuth() {
+            setAuthToken(getToken());
+        }
+
+        window.addEventListener("authChanged", syncAuth);
+        window.addEventListener("sessionExpired", syncAuth);
+        window.addEventListener("storage", syncAuth);
+
+        return () => {
+            window.removeEventListener("authChanged", syncAuth);
+            window.removeEventListener("sessionExpired", syncAuth);
+            window.removeEventListener("storage", syncAuth);
+        };
+
+    }, []);
+
+    useEffect(() => {
+
+        if (!authToken) {
+            socket.disconnect();
+            return;
+        }
+
+        let retry;
+
+        function expireSession() {
+
+            if (getToken() !== authToken) return;
+
+            localStorage.removeItem("token");
+            localStorage.removeItem("user");
+
+            window.dispatchEvent(
+                new Event("sessionExpired")
+            );
+
+            socket.disconnect();
+        }
+
+        function onConnectError(error) {
+
+            if ([
+                "Authentication required",
+                "Invalid or expired session"
+            ].includes(error.message)) {
+
+                expireSession();
+
+            } else if (!socket.active) {
+
+                clearTimeout(retry);
+
+                retry = setTimeout(() => {
+                    if (getToken() === authToken) {
+                        socket.connect();
+                    }
+                }, 5000);
+            }
+        }
+
+        function onConnect() {
+            clearTimeout(retry);
+        }
+
+        socket.on("session_expired", expireSession);
+        socket.on("connect_error", onConnectError);
+        socket.on("connect", onConnect);
+
+        socket.connect();
+
+        return () => {
+
+            clearTimeout(retry);
+
+            socket.off("session_expired", expireSession);
+            socket.off("connect_error", onConnectError);
+            socket.off("connect", onConnect);
+
+            socket.disconnect();
+        };
+
+    }, [authToken]);
+
   return (
     <>
         <Navbar />
@@ -47,7 +147,14 @@ function App() {
             <Route path="/register" element={<Register />} />
             <Route path="/create-community" element={<CreateCommunity />} />
             <Route path="/r/:name" element={<Community />} />
-            <Route path="/chat" element={<Chat />} />
+            <Route
+                path="/chat"
+                element={
+                    authToken
+                        ? <Chat key={authToken} />
+                        : <Navigate to="/login" replace />
+                }
+            />
             <Route path="/profile" element={<Profile />} />
         </Routes>
     </>
