@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getCommunity, getMembership, isLoggedIn } from "../api/api";
 import JoinButton from "../components/JoinButton";
+import CommunityPosts from "../components/CommunityPosts";
 import "./Community.css";
 
 function formatDate(value) {
@@ -124,6 +125,12 @@ function CommunityView({ name }) {
                 <div className="community-icon">r/</div>
                 <h1>r/{community.name}</h1>
                 <div className="community-actions">
+                    <Link
+                        to={`/CreatePost?community=${encodeURIComponent(community.name)}`}
+                        className="community-create-post"
+                    >
+                        + Create Post
+                    </Link>
                     <JoinButton
                         communityName={community.name}
                         isMember={isMember}
@@ -135,10 +142,7 @@ function CommunityView({ name }) {
 
             <div className="community-body">
                 <main className="community-posts">
-                    <div className="community-empty">
-                        <h2>This community doesn't have any posts yet</h2>
-                        <p>Make one and get this feed started.</p>
-                    </div>
+                    <CommunityPosts communityName={community.name} />
                 </main>
 
                 <aside className="community-sidebar">
