@@ -303,6 +303,45 @@ export const leaveCommunity = async (name) => {
     return checkResponse(response);
 };
 
+// -> { communities: [{ _id, name, memberCount }] } the logged-in user has joined
+export const getMyCommunities = async () => {
+    const response = await fetch(`${SERVER_URL}/api/communities/me/joined`, {
+        headers: authHeaders()
+    });
+
+    return checkResponse(response);
+};
+
+// -> { posts, page, hasMore, isModerator }
+export const getCommunityPosts = async (name, { sort = 'newest', page = 1, limit = 10 } = {}) => {
+    const params = new URLSearchParams({ sort, page: String(page), limit: String(limit) });
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}/posts?${params}`, {
+        headers: authHeaders()
+    });
+
+    return checkResponse(response);
+};
+
+// Moderator only: hide a post in their community
+export const removeCommunityPost = async (name, postId) => {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}/posts/${postId}`, {
+        method: 'DELETE',
+        headers: authHeaders()
+    });
+
+    return checkResponse(response);
+};
+
+// Moderator only: hide a comment on a post in their community
+export const removeCommunityComment = async (name, commentId) => {
+    const response = await fetch(`${SERVER_URL}/api/communities/${encodeURIComponent(name)}/comments/${commentId}`, {
+        method: 'DELETE',
+        headers: authHeaders()
+    });
+
+    return checkResponse(response);
+};
+
 /* endregion */
 
 export const searchUsers = async (search) => {
