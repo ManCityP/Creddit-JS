@@ -146,6 +146,10 @@ function PostList({ communityName, sort }) {
         }
     }
 
+    function handlePostDeleted(deletedPostId) {
+        setPosts((prev) => prev.filter((post) => post._id !== deletedPostId));
+    }
+
     if (loading) {
         return <p className="community-feed-status">Loading posts...</p>;
     }
@@ -174,7 +178,7 @@ function PostList({ communityName, sort }) {
             <div className="community-feed-list">
                 {posts.map((post) => (
                     <div key={post._id} className="community-feed-item">
-                        <PostCard post={post} />
+                        <PostCard post={post} onPostDeleted={handlePostDeleted} />
 
                         {/* Only the community's moderator sees this */}
                         {isModerator && (

@@ -243,6 +243,41 @@ router.put("/:id", Auth, Upload.array("media", 20), async (req, res) => {
     }
 });
 
+router.delete("/:id", Auth, async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const post = await Post.findById(id);
+        if (!post || post.deletedBy) {
+            return res.status(404).json({ message: "Post not found." });
+        }
+        if (String(post.author) !== String(req.userId)) {
+            return res.status(403).json({ message: "You can only delete your own posts." });
+        }
+
+        const mediaToDelete = Array.isArray(post.media) ? post.media : [];
+
+        post.deletedBy = req.userId;
+        post.media = [];
+        post.summary = null;
+        await post.save();
+
+        await PostVote.deleteMany({ post: post._id });
+
+        if (mediaToDelete.length > 0) {
+            await deleteRemovedMediaFromDisk(mediaToDelete, []);
+        }
+
+        return res.status(200).json({ message: "Post deleted successfully.", postId: id });
+    } catch (err) {
+        if (err.name === "CastError") {
+            return res.status(400).json({ message: "Invalid post ID." });
+        }
+        console.error("Error deleting post:", err);
+        return res.status(500).json({ message: "Failed to delete post." });
+    }
+});
+
 // Upvote/Downvote Post
 router.post("/:id/vote", Auth, async (req, res) => {
     try {

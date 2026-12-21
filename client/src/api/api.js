@@ -174,6 +174,14 @@ export const updatePost = async (postId, formData) => {
     return checkResponse(response);
 };
 
+export const deletePost = async (postId) => {
+    const response = await fetch(`${SERVER_URL}/api/post/${postId}`, {
+        method: "DELETE",
+        headers: authHeaders(),
+    });
+    return checkResponse(response);
+};
+
 export const fetchLatestPosts = async (limit = 10, sort = "newest", page = 1) => {
     const params = new URLSearchParams({
         limit: String(limit),

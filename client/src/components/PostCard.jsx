@@ -6,6 +6,7 @@ import {
     votePost,
     summarizePost,
     updatePost,
+    deletePost,
     getStoredUser,
     getMembership,
     isLoggedIn,
@@ -45,7 +46,7 @@ function formatTimeAgo(dateInput) {
     return `${Math.floor(months / 12)}y ago`;
 }
 
-function PostCard({ post, onPostUpdated }) {
+function PostCard({ post, onPostUpdated, onPostDeleted }) {
     const navigate = useNavigate();
 
     const [currentPost, setCurrentPost] = useState(post);
@@ -90,6 +91,7 @@ function PostCard({ post, onPostUpdated }) {
     const [newFiles, setNewFiles] = useState([]);
     const [savingEdit, setSavingEdit] = useState(false);
     const [editError, setEditError] = useState("");
+    const [deletingPost, setDeletingPost] = useState(false);
 
     const [summary, setSummary] = useState(currentPost.summary || "");
     const [summarizing, setSummarizing] = useState(false);
@@ -295,6 +297,26 @@ function PostCard({ post, onPostUpdated }) {
             setEditError(err.message || "Failed to update post.");
         } finally {
             setSavingEdit(false);
+        }
+    }
+
+    async function handleDeletePost(e) {
+        e.stopPropagation();
+        if (deletingPost || !currentPost._id) return;
+
+        const confirmed = window.confirm(
+            "Delete this post? This action cannot be undone."
+        );
+        if (!confirmed) return;
+
+        setDeletingPost(true);
+        try {
+            await deletePost(currentPost._id);
+            onPostDeleted?.(currentPost._id);
+        } catch (err) {
+            window.alert(err.message || "Failed to delete post.");
+        } finally {
+            setDeletingPost(false);
         }
     }
 
@@ -562,13 +584,23 @@ function PostCard({ post, onPostUpdated }) {
                             onClick={(e) => e.stopPropagation()}
                         >
                             {isAuthor && !isEditing && (
-                                <button
-                                    type="button"
-                                    className="post-edit-btn"
-                                    onClick={startEditing}
-                                >
-                                    Edit
-                                </button>
+                                <>
+                                    <button
+                                        type="button"
+                                        className="post-edit-btn"
+                                        onClick={startEditing}
+                                    >
+                                        Edit
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="post-delete-btn"
+                                        onClick={handleDeletePost}
+                                        disabled={deletingPost}
+                                    >
+                                        {deletingPost ? "Deleting..." : "Delete"}
+                                    </button>
+                                </>
                             )}
                             {communityName && (
                                 <JoinButton

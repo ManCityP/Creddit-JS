@@ -207,6 +207,10 @@ function Home() {
         );
     }
 
+    function handlePostDeleted(deletedPostId) {
+        setPosts((prev) => prev.filter((post) => post._id !== deletedPostId));
+    }
+
     return (
         <main className="home-page">
 
@@ -284,6 +288,7 @@ function Home() {
                                     key={post._id}
                                     post={post}
                                     onCommunityChange={handleCommunityChange}
+                                    onPostDeleted={handlePostDeleted}
                                 />
                             ))}
                         </div>
