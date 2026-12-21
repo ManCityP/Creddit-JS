@@ -46,7 +46,27 @@
 
 .community-actions {
     flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     padding-bottom: 8px;
+}
+
+.community-create-post {
+    display: inline-flex;
+    align-items: center;
+    height: 36px;
+    padding: 0 16px;
+    font-size: 14px;
+    font-weight: bold;
+    color: var(--text);
+    border: 1px solid var(--text-secondary);
+    border-radius: 25px;
+    transition: 0.2s;
+}
+
+.community-create-post:hover {
+    border-color: var(--text);
 }
 
 .community-body {
