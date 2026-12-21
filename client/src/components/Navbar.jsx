@@ -66,7 +66,7 @@ function Navbar() {
     return (
         <nav className="navbar">
             <Link to="/" className="navbar-logo">
-                <img src="/frisset.jpg" alt="Creddit" />
+                <img src="/creddit.png" alt="Creddit" />
                 <span>Creddit</span>
             </Link>
 

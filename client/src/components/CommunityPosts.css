@@ -42,6 +42,11 @@
     gap: 14px;
 }
 
+.community-sentinel {
+    height: 1px;
+    width: 100%;
+}
+
 .community-feed-status {
     margin: 24px 0 0;
     font-size: 15px;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { getCommunityPosts, removeCommunityPost } from "../api/api";
 import PostCard from "./PostCard";
@@ -13,7 +13,7 @@ const SORT_OPTIONS = [
 
 const PAGE_SIZE = 10;
 
-// The posts on a community's page: sort pills, the posts, and "Load more".
+// The posts on a community's page: sort pills, the posts, and infinite scroll.
 // The sort is kept in the address (?sort=highest), like on the home page.
 function CommunityPosts({ communityName }) {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -61,9 +61,13 @@ function PostList({ communityName, sort }) {
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState("");
 
+    const sentinelRef = useRef(null);
+    const fetchingRef = useRef(false);
+
     // First page
     useEffect(() => {
         let ignore = false;
+        fetchingRef.current = true;
 
         getCommunityPosts(communityName, { sort, page: 1, limit: PAGE_SIZE })
             .then((data) => {
@@ -77,6 +81,7 @@ function PostList({ communityName, sort }) {
                 if (!ignore) setError(err.message);
             })
             .finally(() => {
+                fetchingRef.current = false;
                 if (!ignore) setLoading(false);
             });
 
@@ -85,24 +90,46 @@ function PostList({ communityName, sort }) {
         };
     }, [communityName, sort]);
 
-    async function handleLoadMore() {
+    const handleLoadMore = useCallback(async () => {
+        if (fetchingRef.current || loading || !hasMore) return;
+
+        const nextPage = page + 1;
+        fetchingRef.current = true;
         setLoadingMore(true);
         try {
-            const data = await getCommunityPosts(communityName, { sort, page: page + 1, limit: PAGE_SIZE });
+            const data = await getCommunityPosts(communityName, { sort, page: nextPage, limit: PAGE_SIZE });
 
             // Skip posts already shown (votes can move posts between pages)
             setPosts((prev) => {
                 const shown = new Set(prev.map((post) => post._id));
                 return [...prev, ...data.posts.filter((post) => !shown.has(post._id))];
             });
-            setPage(page + 1);
-            setHasMore(data.hasMore);
+            setPage(nextPage);
+            setHasMore(data.hasMore && data.posts.length > 0);
         } catch (err) {
             window.alert(err.message);
         } finally {
             setLoadingMore(false);
+            fetchingRef.current = false;
         }
-    }
+    }, [communityName, hasMore, loading, page, sort]);
+
+    useEffect(() => {
+        const el = sentinelRef.current;
+        if (!el || loading || !hasMore) return;
+
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries[0]?.isIntersecting) {
+                    handleLoadMore();
+                }
+            },
+            { rootMargin: "250px 0px" }
+        );
+
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, [handleLoadMore, hasMore, loading]);
 
     // Moderator only (the button isn't shown to anyone else)
     async function handleRemove(post) {
@@ -117,6 +144,10 @@ function PostList({ communityName, sort }) {
         } catch (err) {
             window.alert(err.message);
         }
+    }
+
+    function handlePostDeleted(deletedPostId) {
+        setPosts((prev) => prev.filter((post) => post._id !== deletedPostId));
     }
 
     if (loading) {
@@ -147,7 +178,7 @@ function PostList({ communityName, sort }) {
             <div className="community-feed-list">
                 {posts.map((post) => (
                     <div key={post._id} className="community-feed-item">
-                        <PostCard post={post} />
+                        <PostCard post={post} onPostDeleted={handlePostDeleted} />
 
                         {/* Only the community's moderator sees this */}
                         {isModerator && (
@@ -166,17 +197,10 @@ function PostList({ communityName, sort }) {
                 ))}
             </div>
 
-            {hasMore && (
-                <div className="community-feed-more">
-                    <button
-                        type="button"
-                        className="community-load-more"
-                        onClick={handleLoadMore}
-                        disabled={loadingMore}
-                    >
-                        {loadingMore ? "Loading..." : "Load more"}
-                    </button>
-                </div>
+            <div ref={sentinelRef} className="community-sentinel" aria-hidden="true" />
+
+            {loadingMore && (
+                <p className="community-feed-status">Loading posts...</p>
             )}
         </>
     )
