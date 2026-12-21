@@ -5,9 +5,11 @@ import {
     createComment,
     deleteComment,
     getComments,
+    getMembership,
     getPostById,
     getStoredUser,
     isLoggedIn,
+    removeCommunityComment,
     updateComment
 } from "../api/api";
 import "./CommentsPage.css";
@@ -35,6 +37,8 @@ function CommentItem({
     onReply,
     onEdit,
     onDelete,
+    canModerate = false, // true when the viewer moderates this post's community
+    onRemove,
     depth = 0
 }) {
     const [collapsed, setCollapsed] = useState(false);
@@ -97,6 +101,20 @@ function CommentItem({
             setEditError(err.message || "Failed to update comment.");
         } finally {
             setEditSubmitting(false);
+        }
+    }
+
+    // Moderator removing someone else's comment
+    async function handleRemove() {
+        if (!window.confirm("Remove this comment? It will be hidden from everyone.")) return;
+        setActionError("");
+        try {
+            setDeleting(true);
+            await onRemove(comment._id);
+        } catch (err) {
+            setActionError(err.message || "Failed to remove comment.");
+        } finally {
+            setDeleting(false);
         }
     }
 
@@ -263,6 +281,17 @@ function CommentItem({
                                         )}
                                     </>
                                 )}
+
+                                {canModerate && !isOwner && (
+                                    <button
+                                        type="button"
+                                        className="comment-action-btn danger"
+                                        disabled={deleting}
+                                        onClick={handleRemove}
+                                    >
+                                        {deleting ? "Removing..." : "Remove"}
+                                    </button>
+                                )}
                             </div>
                         )}
 
@@ -317,6 +346,8 @@ function CommentItem({
                                         onReply={onReply}
                                         onEdit={onEdit}
                                         onDelete={onDelete}
+                                        canModerate={canModerate}
+                                        onRemove={onRemove}
                                         depth={depth + 1}
                                     />
                                 ))}
@@ -343,6 +374,12 @@ function CommentsPage() {
     const [newComment, setNewComment] = useState("");
     const [submitError, setSubmitError] = useState("");
     const [submitting, setSubmitting] = useState(false);
+
+    // Is the logged-in user the moderator of this post's community?
+    // (Remembered together with the community it was checked for.)
+    const [moderatorOf, setModeratorOf] = useState("");
+    const communityName = post?.community?.name || "";
+    const isModerator = Boolean(communityName) && moderatorOf === communityName;
 
     const refreshComments = useCallback(async () => {
         const data = await getComments(postId);
@@ -381,6 +418,26 @@ function CommentsPage() {
             active = false;
         };
     }, [postId]);
+
+    useEffect(() => {
+        if (!communityName || !loggedIn) return undefined;
+        let active = true;
+
+        getMembership(communityName)
+            .then((data) => {
+                if (active) setModeratorOf(data.isModerator ? communityName : "");
+            })
+            .catch(() => {});
+
+        return () => {
+            active = false;
+        };
+    }, [communityName, loggedIn]);
+
+    async function handleRemoveComment(commentId) {
+        await removeCommunityComment(communityName, commentId);
+        await refreshComments();
+    }
 
     async function handleCreateTopLevel(e) {
         e.preventDefault();
@@ -509,6 +566,8 @@ function CommentsPage() {
                                         onReply={handleReply}
                                         onEdit={handleEdit}
                                         onDelete={handleDelete}
+                                        canModerate={isModerator}
+                                        onRemove={handleRemoveComment}
                                     />
                                 ))}
                             </div>
