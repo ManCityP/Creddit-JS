@@ -48,9 +48,7 @@ function Navbar() {
         } catch (error) {
             console.error("Logout error:", error);
         } finally {
-            setUser(null);
-            setShowMenu(false);
-            navigate('/');
+            window.location.reload();
         }
     }
 
