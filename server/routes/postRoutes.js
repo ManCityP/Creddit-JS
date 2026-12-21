@@ -7,6 +7,15 @@ import jwt from "jsonwebtoken";
 import Comment from "../models/Comment.js";
 import connectDB from "../config/db.js";
 
+import fs from "fs/promises";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const UPLOADS_DIR = path.join(__dirname, "..", "uploads");
+
+
 const router = express.Router();
 
 function resolveMediaType(mimeType = "") {
@@ -31,6 +40,30 @@ function getOptionalUserId(req) {
         return null;
     }
 }
+
+async function cleanupUploadedFiles(files = []) {
+    await Promise.all(
+        files.map(async (file) => {
+            if (!file?.filename) return;
+            try {
+                await fs.unlink(path.join(UPLOADS_DIR, file.filename));
+            } catch {}
+        })
+    );
+}
+
+async function deleteRemovedMediaFromDisk(removedItems = [], remainingItems = []) {
+    const remainingUrls = new Set(remainingItems.map((m) => m.url));
+    await Promise.all(
+        removedItems.map(async (item) => {
+            if (!item?.url || remainingUrls.has(item.url) || !item.url.startsWith("/uploads/")) return;
+            try {
+                await fs.unlink(path.join(UPLOADS_DIR, path.basename(item.url)));
+            } catch {}
+        })
+    );
+}
+
 
 function buildCommentTree(comments) {
     const nodeMap = new Map();
@@ -118,6 +151,94 @@ router.post("/create", Auth, Upload.array("media", 20), async (req, res) => {
         return res
             .status(500)
             .json({ message: "Failed to create post", error: err.message });
+    }
+});
+
+router.put("/:id", Auth, Upload.array("media", 20), async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { title, content, keepMedia } = req.body;
+
+        const post = await Post.findById(id);
+        if (!post || post.deletedBy) {
+            await cleanupUploadedFiles(req.files);
+            return res.status(404).json({ message: "Post not found." });
+        }
+        if (String(post.author) !== String(req.userId)) {
+            await cleanupUploadedFiles(req.files);
+            return res.status(403).json({ message: "You can only edit your own posts." });
+        }
+
+        if (title !== undefined) {
+            if (typeof title !== "string" || !title.trim() || title.trim().length > 255) {
+                await cleanupUploadedFiles(req.files);
+                return res.status(400).json({ message: "Invalid title." });
+            }
+            post.title = title.trim();
+        }
+
+        if (content !== undefined) {
+            if (typeof content !== "string" || content.trim().length > 65535) {
+                await cleanupUploadedFiles(req.files);
+                return res.status(400).json({ message: "Invalid content." });
+            }
+            post.content = content.trim();
+        }
+
+        const existingMedia = Array.isArray(post.media) ? post.media : [];
+        let retainedMedia = existingMedia;
+        let removedMedia = [];
+
+        if (keepMedia !== undefined) {
+            let parsedKeep;
+            try {
+                parsedKeep = typeof keepMedia === "string" ? JSON.parse(keepMedia) : keepMedia;
+            } catch {
+                await cleanupUploadedFiles(req.files);
+                return res.status(400).json({ message: "Invalid keepMedia payload." });
+            }
+            if (!Array.isArray(parsedKeep)) {
+                await cleanupUploadedFiles(req.files);
+                return res.status(400).json({ message: "keepMedia must be an array." });
+            }
+
+            const keptIndices = new Set(
+                parsedKeep.filter((x) => Number.isInteger(x) && x >= 0 && x < existingMedia.length)
+            );
+            retainedMedia = existingMedia.filter((_, idx) => keptIndices.has(idx));
+            const retainedSet = new Set(retainedMedia);
+            removedMedia = existingMedia.filter((item) => !retainedSet.has(item));
+        }
+
+        const addedMedia = (req.files || []).map((file) => ({
+            url: `/uploads/${file.filename}`,
+            type: resolveMediaType(file.mimetype),
+            mimeType: file.mimetype,
+        }));
+
+        const nextMedia = [...retainedMedia, ...addedMedia];
+        if (nextMedia.length > 20) {
+            await cleanupUploadedFiles(req.files);
+            return res.status(400).json({ message: "A post can have at most 20 media items." });
+        }
+
+        post.media = nextMedia;
+        post.editedAt = new Date();
+        await post.save();
+        await post.populate("author", "username");
+        if (post.community) await post.populate("community", "name");
+
+        if (removedMedia.length > 0) {
+            await deleteRemovedMediaFromDisk(removedMedia, nextMedia);
+        }
+
+        return res.status(200).json({ message: "Post updated successfully.", post });
+    } catch (err) {
+        await cleanupUploadedFiles(req.files);
+        if (err.name === "ValidationError" || err.name === "CastError") {
+            return res.status(400).json({ message: err.message });
+        }
+        return res.status(500).json({ message: "Failed to update post." });
     }
 });
 

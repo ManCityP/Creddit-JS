@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { createPost } from "../api/api";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { createPost, getMyCommunities } from "../api/api";
 import "./CreatePost.css";
 
 const MAX_TITLE_LENGTH = 255;
@@ -9,6 +9,9 @@ const MAX_FILES = 20;
 
 function CreatePost() {
     const navigate = useNavigate();
+    const location = useLocation();
+    const [searchParams] = useSearchParams();
+    const prefillAppliedRef = useRef(false);
 
     const [title, setTitle] = useState("");
     const [content, setContent] = useState("");
@@ -25,7 +28,82 @@ function CreatePost() {
     const [error, setError] = useState("");
     const [submitting, setSubmitting] = useState(false);
 
-    //TODO: Load Communities
+    // Load user's communities and auto-select if navigated from inside a community
+    useEffect(() => {
+        let active = true;
+
+        async function loadMyCommunities() {
+            try {
+                setLoadingCommunities(true);
+                const data = await getMyCommunities();
+                if (!active) return;
+
+                const list = Array.isArray(data) ? data : data?.communities || [];
+                setCommunities(list);
+
+                if (prefillAppliedRef.current) return;
+
+                const state = location.state || {};
+                const stateObj =
+                    state.community && typeof state.community === "object"
+                        ? state.community
+                        : null;
+
+                const requestedId =
+                    state.communityId ||
+                    stateObj?._id ||
+                    searchParams.get("communityId") ||
+                    "";
+                const requestedName = (
+                    state.communityName ||
+                    stateObj?.name ||
+                    searchParams.get("community") ||
+                    searchParams.get("c") ||
+                    ""
+                ).trim();
+
+                if (requestedId) {
+                    const matchById = list.find(
+                        (c) => String(c._id) === String(requestedId)
+                    );
+                    if (matchById) {
+                        setSelectedCommunityId(matchById._id);
+                        setCommunityFilter(matchById.name);
+                        prefillAppliedRef.current = true;
+                        return;
+                    }
+                }
+
+                if (requestedName) {
+                    const matchByName = list.find(
+                        (c) =>
+                            (c.name || "").toLowerCase() ===
+                            requestedName.toLowerCase()
+                    );
+                    if (matchByName) {
+                        setSelectedCommunityId(matchByName._id);
+                        setCommunityFilter(matchByName.name);
+                    } else {
+                        setCommunityFilter(requestedName);
+                    }
+                    prefillAppliedRef.current = true;
+                }
+            } catch {
+                if (active) {
+                    setCommunities([]);
+                }
+            } finally {
+                if (active) {
+                    setLoadingCommunities(false);
+                }
+            }
+        }
+
+        loadMyCommunities();
+        return () => {
+            active = false;
+        };
+    }, [location.state, searchParams]);
 
     const filteredCommunities = useMemo(() => {
         const query = communityFilter.trim().toLowerCase();
@@ -177,9 +255,8 @@ function CreatePost() {
         formData.append("title", trimmedTitle);
         formData.append("content", content.trim());
 
-        const communityValue = selectedCommunityId || communityFilter.trim();
-        if (communityValue) {
-            formData.append("community", communityValue);
+        if (selectedCommunityId) {
+            formData.append("community", selectedCommunityId);
         }
 
         files.forEach((file) => {
@@ -294,7 +371,7 @@ function CreatePost() {
                             ) : (
                                 <div className="community-empty">
                                     {communities.length === 0
-                                        ? "No communities loaded yet (you can still paste a community ID or post without one)."
+                                        ? "No joined communities found."
                                         : `No communities matching "${communityFilter.trim()}".`}
                                 </div>
                             )}

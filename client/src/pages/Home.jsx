@@ -72,6 +72,12 @@ function Home() {
         );
     }
 
+    function handlePostUpdated(updatedPost) {
+        setPosts((prev) =>
+            prev.map((post) => (post._id === updatedPost._id ? { ...post, ...updatedPost } : post))
+        );
+    }
+
     return (
         <main className="home-page">
             <div className="home-header">
@@ -107,6 +113,7 @@ function Home() {
                             key={post._id}
                             post={post}
                             onCommunityChange={handleCommunityChange}
+                            onPostUpdated={handlePostUpdated}
                         />
                     ))}
                 </div>
