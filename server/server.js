@@ -18,6 +18,7 @@ import Session from "./models/Session.js";
 import jwt from "jsonwebtoken";
 import http from "http";
 import { Server } from "socket.io";
+import setupChatSockets from "./helpers/ChatSockets.js";
 
 
 dotenv.config();
@@ -36,45 +37,7 @@ const io = new Server(httpServer, {
 
 app.set("io", io); //send the io to routes
 
-io.use(async (socket, next) => {
-    try {
-        const token = socket.handshake.auth.token;
-
-        if (!token) {
-            return next(new Error("Authentication required"));
-        }
-
-        const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-        const session = await Session.findById(decoded.sessionId);
-
-        if (!session ||
-            session.userId.toString() !== decoded.userId ||
-            session.expiresAt.getTime() <= Date.now()) {
-            return next(new Error("Invalid or expired session"));
-        }
-
-        socket.data.userId = decoded.userId;
-        socket.data.sessionId = decoded.sessionId;
-
-        next();
-
-    } catch (error) {
-        next(new Error("Authentication failed"));
-    }
-});
-
-io.on("connection", (socket) => {
-    const userId = socket.data.userId;
-
-    socket.join(`user:${userId}`);
-
-    console.log("User connected:", userId);
-
-    socket.on("disconnect", () => {
-        console.log("User disconnected:", userId);
-    });
-});
+setupChatSockets(io);
 
 app.use(cors());
 app.use(express.json());
@@ -370,7 +333,14 @@ app.post("/api/auth/register", async (req, res) => {
 
 app.post("/api/auth/logout", Auth, async (req, res) => {
     try {
+
         await Session.findByIdAndDelete(req.sessionId);
+
+        io.in(`session:${req.sessionId}`)
+            .emit("session_expired");
+
+        io.in(`session:${req.sessionId}`)
+            .disconnectSockets(true);
 
         return res.status(200).json({
             success: true,
