@@ -4,7 +4,10 @@ import Auth from "../helpers/Auth.js";
 import User from "../models/User.js";
 import Conversation from "../models/Conversation.js";
 import Message from "../models/Message.js";
-
+import {
+    isUserOnline,
+    notifyUsers
+} from "../helpers/ChatSockets.js";
 
 const router = express.Router();
 
@@ -54,12 +57,83 @@ router.get("/conversations", Auth, async (req, res) => {
         const conversations = await Conversation.find({
             participants: req.userId
         })
-            .populate("participants", "username avatar")//return only usernames, avatars and IDs
-            .sort({ updatedAt: -1 }); //from newest to oldest.
+            .populate("participants", "username avatar")
+            .sort({ updatedAt: -1, _id: -1 })
+            .lean();
+
+        // Get the last message and unread count
+        // for each conversation.
+        const summaries = await Message.aggregate([
+            {
+                $match: {
+                    conversationId: {
+                        $in: conversations.map(c => c._id)
+                    }
+                }
+            },
+            {
+                $sort: {
+                    createdAt: -1,
+                    _id: -1
+                }
+            },
+            {
+                $group: {
+                    _id: "$conversationId",
+                    lastMessage: { $first: "$$ROOT" },
+                    unreadCount: {
+                        $sum: {
+                            $cond: [
+                                {
+                                    $and: [
+                                        {
+                                            $ne: ["$sender", req.userId]
+                                        },
+                                        {
+                                            $eq: ["$isRead", false]
+                                        }
+                                    ]
+                                },
+                                1,
+                                0
+                            ]
+                        }
+                    }
+                }
+            }
+        ]);
+
+        const summaryById = new Map(
+            summaries.map(s => [String(s._id), s])
+        );
+
+        const io = req.app.get("io");
+
+        const enriched = await Promise.all(
+            conversations.map(async conversation => {
+
+                const summary = summaryById.get(
+                    String(conversation._id)
+                );
+
+                const other = conversation.participants.find(
+                    p => String(p._id) !== String(req.userId)
+                );
+
+                return {
+                    ...conversation,
+                    lastMessage: summary?.lastMessage || null,
+                    unreadCount: summary?.unreadCount || 0,
+                    online: other
+                        ? await isUserOnline(io, other._id)
+                        : false
+                };
+            })
+        );
 
         return res.status(200).json({
             success: true,
-            conversations
+            conversations: enriched
         });
 
     } catch (error) {
@@ -93,13 +167,54 @@ router.get("/:id/messages", Auth, async (req, res) => {
             });
         }
 
-        const messages = await Message.find({
-            conversationId
-        }).sort({ createdAt: 1 });
+        const { before } = req.query;
+
+        const pageSize = before ? 10 : 20;
+
+        const filter = { conversationId };
+
+        if (before) {
+            if (!mongoose.isObjectIdOrHexString(before)) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid message cursor"
+                });
+            }
+
+            const cursor = await Message.findOne({
+                _id: before,
+                conversationId
+            }).select("createdAt");
+
+            if (!cursor) {
+                return res.status(404).json({
+                    success: false,
+                    message: "Message not found"
+                });
+            }
+
+            filter.$or = [
+                { createdAt: { $lt: cursor.createdAt } },
+                {
+                    createdAt: cursor.createdAt,
+                    _id: { $lt: cursor._id }
+                }
+            ];
+        }
+
+        const results = await Message.find(filter)
+            .sort({ createdAt: -1, _id: -1 })
+            .limit(pageSize + 1);
+
+        const hasMore = results.length > pageSize;
+
+        const messages = results.slice(0, pageSize).reverse();
 
         return res.status(200).json({
             success: true,
-            messages
+            messages,
+            hasMore,
+            nextCursor: hasMore ? messages[0]._id : null
         });
 
     } catch (error) {
@@ -150,10 +265,32 @@ router.post("/conversations", Auth, async (req, res) => {
             });
         }
 
-        conversation = await Conversation.create({
+        try {
+            conversation = await Conversation.create({
+                participants,
+                pairKey
+            });
+
+        } catch (error) {
+            // Handle simultaneous conversation creation.
+            if (error.code !== 11000) throw error;
+
+            conversation = await Conversation.findOne({ pairKey });
+
+            if (!conversation) throw error;
+
+            return res.status(200).json({
+                success: true,
+                conversation
+            });
+        }
+
+        await notifyUsers(
+            req.app.get("io"),
             participants,
-            pairKey
-        });
+            "conversation_changed",
+            { conversationId: conversation._id }
+        );
 
         return res.status(201).json({
             success: true,
@@ -205,17 +342,18 @@ router.post("/:id/messages", Auth, async (req, res) => {
             content: content.trim()
         });
 
-        conversation.updatedAt = new Date(); //this allows chat to
-        await conversation.save();           //appear at the top
-
-        const io = req.app.get("io"); //get the io from the server
-
-        const receiverId = conversation.participants.find(
-            userId => userId.toString() !== req.userId.toString()
+        await Conversation.updateOne(
+            { _id: conversationId },
+            { $max: { updatedAt: message.createdAt } },
+            { timestamps: false }
         );
 
-        io.to(`user:${receiverId}`).emit("new_message", message); //sends message for
-                                                                  //receiver directly
+        await notifyUsers(
+            req.app.get("io"),
+            conversation.participants,
+            "new_message",
+            message
+        );
 
         return res.status(201).json({
             success: true,
@@ -230,7 +368,7 @@ router.post("/:id/messages", Auth, async (req, res) => {
     }
 });
 
-router.patch("/:id/read", Auth, async (req, res) => { //patch means partial update
+router.patch("/:id/read", Auth, async (req, res) => {
     try {
         const conversationId = req.params.id;
 
@@ -253,17 +391,68 @@ router.patch("/:id/read", Auth, async (req, res) => { //patch means partial upda
             });
         }
 
-        await Message.updateMany({
+        const throughMessageId = req.body?.throughMessageId;
+
+        if (!mongoose.isObjectIdOrHexString(throughMessageId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid read boundary"
+            });
+        }
+
+        const boundary = await Message.findOne({
+            _id: throughMessageId,
             conversationId,
-            sender: { $ne: req.userId },
-            isRead: false
-        }, {
-            $set: { isRead: true }
+            sender: { $ne: req.userId }
         });
+
+        if (!boundary) {
+            return res.status(404).json({
+                success: false,
+                message: "Message not found"
+            });
+        }
+
+        const receipt = {
+            conversationId,
+            readerId: String(req.userId),
+            throughMessageId: String(boundary._id),
+            throughCreatedAt: boundary.createdAt
+        };
+
+        const result = await Message.updateMany(
+            {
+                conversationId,
+                sender: { $ne: req.userId },
+                isRead: false,
+                $or: [
+                    {
+                        createdAt: { $lt: boundary.createdAt }
+                    },
+                    {
+                        createdAt: boundary.createdAt,
+                        _id: { $lte: boundary._id }
+                    }
+                ]
+            },
+            {
+                $set: { isRead: true }
+            }
+        );
+
+        if (result.modifiedCount) {
+            await notifyUsers(
+                req.app.get("io"),
+                conversation.participants,
+                "messages_read",
+                receipt
+            );
+        }
 
         return res.status(200).json({
             success: true,
-            message: "Messages marked as read"
+            message: "Messages marked as read",
+            receipt
         });
 
     } catch (error) {

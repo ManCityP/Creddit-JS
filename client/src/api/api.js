@@ -67,6 +67,7 @@ export const logoutUser = async () => {
         // even if the server request fails.
         localStorage.removeItem("token");
         localStorage.removeItem("user");
+        window.dispatchEvent(new Event("authChanged"));
     }
 };
 
@@ -85,6 +86,7 @@ export const loginUser = async (email, password) => {
     // Save the token and user information after successful login.
     localStorage.setItem("token", data.token);
     localStorage.setItem("user", JSON.stringify(data.user));
+    window.dispatchEvent(new Event("authChanged"));
 
     return data;
 };
@@ -384,9 +386,13 @@ export const getConversations = async () => {
     return checkResponse(response);
 };
 
-export const getMessages = async (conversationId) => {
+export const getMessages = async (conversationId, before = null) => {
+    const query = before
+        ? `?before=${encodeURIComponent(before)}`
+        : "";
+
     const response = await fetch(
-        `${SERVER_URL}/api/chat/${conversationId}/messages`,
+        `${SERVER_URL}/api/chat/${conversationId}/messages${query}`,
         {
             method: "GET",
             headers: authHeaders()
@@ -412,12 +418,19 @@ export const sendMessage = async (conversationId, content) => {
     return checkResponse(response);
 };
 
-export const markAsRead = async (conversationId) => {
+export const markAsRead = async (
+    conversationId,
+    throughMessageId
+) => {
     const response = await fetch(
         `${SERVER_URL}/api/chat/${conversationId}/read`,
         {
             method: "PATCH",
-            headers: authHeaders()
+            headers: {
+                "Content-Type": "application/json",
+                ...authHeaders()
+            },
+            body: JSON.stringify({ throughMessageId })
         }
     );
 
