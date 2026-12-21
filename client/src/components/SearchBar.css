@@ -1,0 +1,163 @@
+.search-bar {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    max-width: 560px;
+    margin: 0 24px;
+}
+
+.search-form {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 40px;
+    padding: 0 14px;
+    background-color: var(--input-bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    transition: 0.2s;
+}
+
+.search-form:focus-within {
+    border-color: var(--primary);
+}
+
+.search-icon {
+    flex: 0 0 auto;
+    color: var(--text-secondary);
+}
+
+.search-form input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--text);
+    font-size: 14px;
+}
+
+.search-form input::placeholder {
+    color: var(--text-secondary);
+}
+
+/* Suggestions under the box */
+.search-dropdown {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    right: 0;
+    z-index: 200;
+    padding: 6px 0;
+    background-color: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    text-align: left;
+}
+
+.search-dropdown section + section {
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    padding-top: 4px;
+}
+
+.search-dropdown-heading {
+    margin: 6px 16px 4px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+.search-dropdown-item,
+.search-dropdown-all {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 16px;
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.search-dropdown-item:hover,
+.search-dropdown-all:hover {
+    background-color: var(--input-bg);
+}
+
+.search-community-icon,
+.search-person-avatar {
+    flex: 0 0 auto;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 13px;
+    font-weight: 700;
+    object-fit: cover;
+}
+
+.search-community-icon {
+    background-color: var(--primary);
+    color: #fff;
+}
+
+.search-person-avatar {
+    background-color: var(--input-bg);
+    color: var(--text);
+}
+
+.search-dropdown-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.search-dropdown-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.search-dropdown-meta {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.search-dropdown-status {
+    margin: 0;
+    padding: 10px 16px;
+    font-size: 14px;
+    color: var(--text-secondary);
+}
+
+.search-dropdown-all {
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
+    padding-top: 10px;
+    color: var(--text-secondary);
+}
+
+/* Small screens: the box moves to its own row under the logo and buttons */
+@media (max-width: 700px) {
+    .navbar {
+        flex-wrap: wrap;
+    }
+
+    .search-bar {
+        order: 3;
+        flex-basis: 100%;
+        max-width: none;
+        margin: 10px 0 0;
+    }
+}

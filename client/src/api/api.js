@@ -353,6 +353,22 @@ export const removeCommunityComment = async (name, commentId) => {
     return checkResponse(response);
 };
 
+// ---------- Search ----------
+
+// type 'all' -> { communities, people } with the first 5 of each (search box suggestions)
+// type 'communities' or 'people' -> one page of that kind
+// Each part is { results, total, hasMore }
+export const searchCreddit = async (query, { type = 'all', page = 1, limit } = {}) => {
+    const params = new URLSearchParams({ q: query, type, page: String(page) });
+    if (limit) params.set('limit', String(limit));
+
+    const response = await fetch(`${SERVER_URL}/api/search?${params}`, {
+        headers: authHeaders()
+    });
+
+    return checkResponse(response);
+};
+
 /* endregion */
 
 export const searchUsers = async (search) => {

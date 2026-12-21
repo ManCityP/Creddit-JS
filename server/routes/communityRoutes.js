@@ -2,11 +2,10 @@ import express from "express";
 import Community from "../models/Community.js";
 import Membership from "../models/Membership.js";
 import Auth from "../helpers/Auth.js";
+import { getViewerId } from "../helpers/viewer.js";
 import Post from "../models/Post.js";
 import PostVote from "../models/PostVote.js";
 import Comment from "../models/Comment.js";
-import Session from "../models/Session.js";
-import jwt from "jsonwebtoken";
 
 const router = express.Router();
 
@@ -25,28 +24,6 @@ function isCreator(community, userId) {
 async function getMemberCount(communityId) {
     const community = await Community.findById(communityId).select("memberCount");
     return community ? community.memberCount : 0;
-}
-
-// Who is looking at a public page (for their votes and Join/Moderator state).
-// Returns the user's id if their login token and its session are still valid,
-// otherwise null. Unlike Auth, it never blocks the request.
-async function getViewerId(req) {
-    const header = req.headers.authorization || "";
-    if (!header.startsWith("Bearer ")) return null;
-
-    try {
-        const decoded = jwt.verify(header.slice(7).trim(), process.env.JWT_SECRET);
-        if (!decoded?.sessionId || !decoded?.userId) return null;
-
-        const session = await Session.findById(decoded.sessionId).select("userId expiresAt");
-        if (!session) return null;
-        if (String(session.userId) !== String(decoded.userId)) return null;
-        if (session.expiresAt.getTime() <= Date.now()) return null;
-
-        return String(session.userId);
-    } catch {
-        return null;
-    }
 }
 
 const POST_SORTS = {

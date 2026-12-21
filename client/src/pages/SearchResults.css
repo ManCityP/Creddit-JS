@@ -1,0 +1,214 @@
+.search-page {
+    width: 100%;
+    max-width: 760px;
+    margin: 28px auto 60px;
+    padding: 0 16px;
+    box-sizing: border-box;
+    color: var(--text);
+    text-align: left;
+}
+
+.search-page-title {
+    margin: 0 0 16px;
+    font-size: 22px;
+    overflow-wrap: anywhere;
+}
+
+.search-page-title span {
+    color: var(--text-secondary);
+}
+
+.search-tabs {
+    display: flex;
+    gap: 6px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+.search-tab {
+    padding: 7px 16px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background-color: var(--input-bg);
+    color: var(--text-secondary);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.15s;
+}
+
+.search-tab:hover {
+    color: var(--text);
+    border-color: var(--primary);
+}
+
+.search-tab.active {
+    background-color: var(--primary);
+    border-color: var(--primary);
+    color: #fff;
+}
+
+.search-count {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.search-results {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background-color: var(--surface);
+    overflow: hidden;
+}
+
+.search-result {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 16px;
+}
+
+.search-result + .search-result {
+    border-top: 1px solid var(--border);
+}
+
+.search-result-icon,
+.search-result-avatar {
+    flex: 0 0 auto;
+    width: 44px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 16px;
+    font-weight: 700;
+    object-fit: cover;
+}
+
+.search-result-icon {
+    background-color: var(--primary);
+    color: #fff;
+}
+
+.search-result-avatar {
+    background-color: var(--input-bg);
+    color: var(--text);
+}
+
+.search-result-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.search-result-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+a.search-result-name:hover {
+    text-decoration: underline;
+}
+
+.search-result-meta {
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+.search-result-description {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--text-secondary);
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow-wrap: anywhere;
+}
+
+.search-result-action {
+    flex: 0 0 auto;
+    align-self: center;
+}
+
+.search-status {
+    margin: 24px 0 0;
+    font-size: 15px;
+    color: var(--text-secondary);
+}
+
+.search-error {
+    padding: 12px 14px;
+    border-radius: 10px;
+    font-size: 14px;
+    background-color: rgba(255, 69, 0, 0.12);
+    border: 1px solid var(--primary);
+    color: var(--text);
+}
+
+.search-page-empty {
+    padding: 56px 20px;
+    text-align: center;
+}
+
+.search-page-empty h2 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    overflow-wrap: anywhere;
+}
+
+.search-page-empty p {
+    margin: 0 0 20px;
+    color: var(--text-secondary);
+}
+
+.search-create-link {
+    display: inline-block;
+    padding: 10px 20px;
+    border-radius: 25px;
+    background-color: var(--primary);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    transition: 0.2s;
+}
+
+.search-create-link:hover {
+    background-color: var(--primary-hover);
+}
+
+.search-more {
+    display: flex;
+    justify-content: center;
+    padding: 16px 0;
+}
+
+.search-load-more {
+    padding: 10px 22px;
+    border-radius: 25px;
+    border: 1px solid var(--border);
+    background-color: var(--input-bg);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: 0.2s;
+}
+
+.search-load-more:hover:not(:disabled) {
+    border-color: var(--text-secondary);
+}
+
+.search-load-more:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
